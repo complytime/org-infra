@@ -4,7 +4,7 @@
 GitPython==3.2.1
 
 # YAML parsing
-PyYAML==6.0.3
+PyYAML==6.0.4
 
 # HTTP requests
 requests==2.34.2
