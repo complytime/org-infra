@@ -175,7 +175,7 @@ jobs:
           steps.cooldown.outputs.cooled_down == 'true'
         id: review
         # Release v0.18.0 is pinned by commit SHA for immutable action resolution.
-        uses: unbound-force/unbound-force/council-review-action@fd7aa4bc5db5a8467451ce7a20589bd60a4305eb # v0.22.0
+        uses: unbound-force/unbound-force/council-review-action@724ba2b0bfda97eecfa2f776cd28a8aa8a79ed4d # v0.23.0
         with:
           model: ${{ inputs.model }}
           diff-path: pr-diff.patch
