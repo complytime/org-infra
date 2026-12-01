@@ -23,6 +23,17 @@ Any AI agent that supports command loading can use this repository's AI tooling:
 3. Read `.specify/memory/constitution.md` for coding standards
 4. Reference `.opencode/commands/` for project-specific command definitions
 
+## Fullsend PR Reviews
+
+[Fullsend](https://github.com/fullsend-ai/fullsend) provides automated PR reviews
+for selected ComplyTime repositories. The team maintains its rollout manifest at
+`.fullsend/repos.yaml` in `complytime/org-infra` and reviews configuration changes
+through pull requests.
+
+See the [Fullsend setup and maintenance guide](https://github.com/complytime/org-infra/blob/main/docs/FULLSEND.md)
+for repository enrollment, organization-level OpenAI credentials, update commands,
+and the Pi runtime and agent settings needed for OpenAI reviews.
+
 ## Commands
 
 ### `/uf.review-pr <number>`
