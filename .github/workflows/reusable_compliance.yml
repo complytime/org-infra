@@ -5,8 +5,9 @@ name: Reusable GitHub Branch Protection Scan
 # This workflow builds complyctl from source and uses it to scan GitHub
 # branch protection rules via the ampel-branch-protection policy.
 # Policy bundles are fetched directly from Quay.io (public OCI artifacts).
-# The compliance verdict is based on the Gemara evaluation log (provider-
-# agnostic), not the scan exit code (which signals operational issues only).
+# A successful audit requires both a zero scan exit code (complete execution)
+# and acceptable policy results from the provider-agnostic Gemara logs.
+# Publish available evidence before reporting operational or policy failures.
 # --------------------------------------------------------------------------
 on:
   workflow_call:
@@ -158,12 +159,29 @@ jobs:
 
       - name: Publish report to GitHub Step Summary
         if: always()
+        env:
+          SCAN_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
         run: |
           python3 << 'PYEOF' >> "$GITHUB_STEP_SUMMARY"
           import glob
+          import os
           import yaml
 
           STATUS = {"Passed": "✅", "Failed": "❌", "NotApplicable": "⚠️"}
+
+          scan_exit = os.environ.get("SCAN_EXIT_CODE", "")
+          print("# Compliance scan")
+          print()
+          if scan_exit == "0":
+              print("**Scan execution:** Completed successfully")
+          elif scan_exit.isdigit():
+              print(f"**Scan execution:** Operational error (exit code {scan_exit})")
+          else:
+              print("**Scan execution:** Missing or invalid scan status")
+          print()
+          if scan_exit != "0":
+              print("> Policy results may be partial and do not establish a complete audit.")
+              print()
 
           logs = sorted(glob.glob(".complytime/scan/evaluation-log-*.yaml"))
           if not logs:
@@ -171,16 +189,27 @@ jobs:
               raise SystemExit(0)
 
           for log_file in logs:
-              with open(log_file) as f:
-                  data = yaml.safe_load(f)
+              try:
+                  with open(log_file) as f:
+                      data = yaml.safe_load(f)
+                  if not isinstance(data, dict):
+                      raise ValueError("expected a YAML mapping")
+                  result = data.get("result")
+                  if not isinstance(result, str) or result not in STATUS:
+                      raise ValueError("missing or unexpected top-level result")
+              except (OSError, ValueError, yaml.YAMLError) as error:
+                  print(f"## Invalid evaluation log: `{log_file}`")
+                  print()
+                  print(f"**Evidence error:** {error}")
+                  print()
+                  continue
 
               target = data.get("target", {}).get("name", "unknown")
-              result = data.get("result", "Unknown")
               icon = STATUS.get(result, "❓")
 
               print(f"## Compliance Scan: {target}")
               print()
-              print(f"**Result:** {icon} {result}")
+              print(f"**Policy result:** {icon} {result}")
               print()
 
               evals = data.get("evaluations", [])
@@ -235,18 +264,29 @@ jobs:
               raise SystemExit(0)
 
           EXPECTED = {"Passed", "Failed", "NotApplicable"}
-          compliance_result = "pass"
+          results = set()
           for log_file in logs:
-              with open(log_file) as f:
-                  data = yaml.safe_load(f)
-              result = data.get("result", "Unknown")
-              target = data.get("target", {}).get("name", "unknown")
-              print(f"Gemara result for {target}: {result}")
-              if result not in EXPECTED:
-                  print(f"::warning::Unexpected Gemara result '{result}' for {target}")
-                  compliance_result = "fail"
-              elif result == "Failed":
-                  compliance_result = "fail"
+              try:
+                  with open(log_file) as f:
+                      data = yaml.safe_load(f)
+                  if not isinstance(data, dict):
+                      raise ValueError("expected a YAML mapping")
+                  result = data.get("result")
+                  if not isinstance(result, str) or result not in EXPECTED:
+                      raise ValueError("missing or unexpected top-level result")
+              except (OSError, ValueError, yaml.YAMLError) as error:
+                  print(f"::error::Invalid evaluation log {log_file}: {error}")
+                  results.add("invalid")
+                  continue
+              print(f"Gemara result in {log_file}: {result}")
+              results.add(result)
+
+          if "invalid" in results:
+              compliance_result = "invalid"
+          elif "Failed" in results:
+              compliance_result = "fail"
+          else:
+              compliance_result = "pass"
 
           with open(output_file, "a") as out:
               out.write(f"compliance_result={compliance_result}\n")
@@ -306,8 +346,13 @@ jobs:
           COMPLIANCE_RESULT: ${{ steps.compliance.outputs.compliance_result }}
           SCAN_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
         run: |
-          if [ "${SCAN_EXIT_CODE:-0}" != "0" ]; then
-            echo "::warning::Scan reported operational issues (exit code ${SCAN_EXIT_CODE})"
+          if [ "${SCAN_EXIT_CODE:-}" != "0" ]; then
+            if [[ "${SCAN_EXIT_CODE:-}" =~ ^[0-9]+$ ]]; then
+              echo "::error::Scan operational failure (exit code ${SCAN_EXIT_CODE}) — available policy results may be partial"
+            else
+              echo "::error::Missing or invalid scan status — successful execution cannot be established"
+            fi
+            exit 1
           fi
           case "${COMPLIANCE_RESULT}" in
             fail)
@@ -318,12 +363,16 @@ jobs:
               echo "::error::No compliance results found — scan may have failed"
               exit 1
               ;;
+            invalid)
+              echo "::error::Invalid compliance evidence — review the Gemara evaluation logs"
+              exit 1
+              ;;
             pass)
               echo "Compliance checks passed"
               exit 0
               ;;
             *)
-              echo "::warning::Unexpected compliance result: ${COMPLIANCE_RESULT}"
+              echo "::error::Missing or unexpected compliance result: ${COMPLIANCE_RESULT}"
               exit 1
               ;;
           esac
