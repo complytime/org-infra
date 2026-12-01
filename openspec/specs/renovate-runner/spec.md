@@ -5,13 +5,16 @@
 The org-infra repository SHALL contain a scheduled workflow
 (`ci_renovate.yml`) that runs Renovate via
 `renovatebot/github-action` to manage Go toolchain patch updates
-across configured repositories.
+across configured repositories and compliance source-release updates
+in org-infra.
 
 #### Scenario: Daily scheduled execution
 
 - **WHEN** the daily cron schedule triggers
-- **THEN** the workflow SHALL generate a GitHub App token and run
-  Renovate against all repositories listed in `renovate-config.js`
+- **THEN** the workflow SHALL run independent `go-toolchains` and
+  `workflow-sources` matrix jobs with separate GitHub App tokens.
+  The Go job SHALL use the configured autodiscovery filters, excluding
+  org-infra; the source-release job SHALL target org-infra explicitly.
 
 #### Scenario: Manual dispatch
 
@@ -23,10 +26,19 @@ across configured repositories.
 #### Scenario: Workflow permissions
 
 - **WHEN** the workflow executes
-- **THEN** the workflow-level permissions SHALL be set to
-  `contents: read` (required for `actions/checkout` to clone
-  org-infra) and the GitHub App token (not `GITHUB_TOKEN`) SHALL
-  be used for all Renovate operations on consumer repos
+- **THEN** workflow-level permissions SHALL be empty, each matrix job
+  SHALL grant `contents: read` for checking out org-infra, and a
+  GitHub App token (not `GITHUB_TOKEN`) SHALL be used for all
+  Renovate update operations.
+
+#### Scenario: Source-release configuration
+
+- **GIVEN** the `workflow-sources` job
+- **THEN** org-infra's repository-local `renovate.json` SHALL enable
+  only the custom regex manager for the released CLI/provider source
+  refs in `reusable_compliance.yml`, overriding the Go-only manager
+  list inherited from the shared preset. Updates SHALL require
+  review, with automerge disabled.
 
 ### Requirement: Shared Renovate preset
 
@@ -74,8 +86,10 @@ a GitHub Actions artifact for observability.
 #### Scenario: Report generation
 
 - **WHEN** the Renovate step completes (success or failure)
-- **THEN** the workflow SHALL upload `/tmp/renovate-report.json` as
-  a `renovate-report` artifact with 30-day retention. The report
+- **THEN** each matrix job SHALL upload `/tmp/renovate-report.json`
+  with 30-day retention under its own artifact name:
+  `renovate-report-go-toolchains` or
+  `renovate-report-workflow-sources`. The report
   contains dependency versions, update proposals, and branch/PR
   decisions with no sensitive data (no tokens, secrets, or
   credentials).
@@ -85,11 +99,13 @@ a GitHub Actions artifact for observability.
 The org-infra repository SHALL contain a `renovate-config.js` file
 that configures the self-hosted Renovate instance.
 
-#### Scenario: Explicit repository list
+#### Scenario: Repository selection
 
 - **GIVEN** the global configuration
-- **THEN** it SHALL list target repositories explicitly in a
-  `repositories` array rather than using autodiscovery
+- **THEN** it SHALL use `autodiscoverFilter` for the Go repositories,
+  excluding org-infra. The source-release matrix job SHALL disable
+  autodiscovery and supply `complytime/org-infra` as its explicit
+  repository target.
 
 #### Scenario: Preset enforcement
 
@@ -112,19 +128,20 @@ with minimal permissions for Renovate authentication.
 #### Scenario: App permissions
 
 - **GIVEN** the GitHub App
-- **THEN** it SHALL request only `contents: write` and
-  `pull-requests: write` repository permissions
+- **THEN** it SHALL request `contents: write`, `pull-requests: write`,
+  and `workflows: write` repository permissions. The Go matrix job
+  SHALL request only contents/PR write permissions in its token.
+  Only the source-release job SHALL request workflow-write permission,
+  and its token SHALL be restricted to org-infra.
 
 #### Scenario: App installation scope
 
 - **GIVEN** the GitHub App
-- **THEN** it SHALL be installed only on the Go repositories that
-  require toolchain updates (complyctl, complytime,
-  complytime-providers, complytime-collector-components). The App
-  does not need to be installed on org-infra --
-  `actions/create-github-app-token` generates tokens scoped to
-  repos where the App is installed, and `globalExtends` fetches
-  the preset via public GitHub API
+- **THEN** it SHALL be installed on the Go repositories requiring
+  toolchain updates (complyctl, complytime, complytime-providers,
+  complytime-collector-components) and on org-infra for source-release
+  update PRs. `actions/create-github-app-token` SHALL generate
+  tokens using the per-job repository and permission scope above.
 
 #### Scenario: Secrets storage
 
