@@ -45,7 +45,8 @@ jobs:
           cache: "pip"
 
       - name: Install Python dependencies
-        run: pip install --require-hashes -r requirements-vuln-scan.txt
+        run: |
+          pip install --only-binary=:all: --require-hashes -r requirements-vuln-scan.txt
 
       - name: Run compliance workflow regression tests
         run: python -m pytest tests/test_compliance_workflow.py -v
