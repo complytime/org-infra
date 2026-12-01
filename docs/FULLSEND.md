@@ -10,6 +10,8 @@ The manifest is the team's version-controlled source of truth. Make changes on a
 feature branch and submit them for review. Fullsend generates each repository's
 `.fullsend/config.yaml` and workflows from the manifest; maintain their settings
 centrally rather than editing generated configuration in individual repositories.
+The shared `defaults.signoff: true` setting adds DCO `Signed-off-by` trailers to
+installer-generated commits.
 
 ## Prerequisites
 

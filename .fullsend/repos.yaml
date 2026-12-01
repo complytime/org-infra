@@ -2,6 +2,7 @@
 # Review and adjust before running fullsend repos install.
 version: 1
 defaults:
+    signoff: true
     inference:
         auth: openai-api-key
     config:
