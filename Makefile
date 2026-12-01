@@ -7,6 +7,8 @@ VENV := .venv
 VENV_PYTHON := $(VENV)/bin/python3
 VENV_PIP := $(VENV)/bin/pip
 SYNC_SCRIPT := scripts/sync-org-repositories.py
+# Match the Renovate major used by renovatebot/github-action.
+RENOVATE_PACKAGE := renovate@45
 
 ##@ General
 
@@ -107,9 +109,18 @@ sync-dry-run: $(VENV)/bin/activate ## Run sync script in dry-run mode
 ##@ Test
 
 .PHONY: test
-test: $(VENV)/bin/activate ## Run all tests
+test: $(VENV)/bin/activate test-renovate ## Run all tests
 	@echo "Running all tests..."
 	@$(VENV_PYTHON) -m pytest tests/ -v
+
+.PHONY: test-renovate
+test-renovate: ## Test Renovate config and regex matching (requires Node.js 22+)
+	node --test tests/test_compliance_dependencies.cjs
+
+.PHONY: validate-renovate
+validate-renovate: ## Validate Renovate configs (requires Node.js 24.22.3+ and npm)
+	npx --yes --package=$(RENOVATE_PACKAGE) renovate-config-validator --strict --no-global renovate.json
+	npx --yes --package=$(RENOVATE_PACKAGE) renovate-config-validator go-toolchain-patches.json renovate-config.js
 
 ##@ Clean
 

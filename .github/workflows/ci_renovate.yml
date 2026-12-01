@@ -1,14 +1,13 @@
 # Centralized Renovate Runner
 # ===========================
 # Runs Renovate via GitHub Actions on a daily schedule to manage Go
-# toolchain patch updates across configured repositories. Target repos
-# and update rules are defined in renovate-config.js and
-# go-toolchain-patches.json.
+# toolchain patch updates across configured repositories and source release
+# updates in org-infra. Rules live in renovate-config.js,
+# go-toolchain-patches.json, and org-infra's local renovate.json.
 #
 # Authentication uses a dedicated GitHub App (complytime-renovate[bot])
-# with minimal permissions (contents:write, pull-requests:write).
-# The App is installed only on the target Go repositories — not on
-# org-infra itself.
+# with separate tokens: only the org-infra run requests workflows:write.
+# Install the App on org-infra as well as the target Go repositories.
 
 name: Renovate
 
@@ -34,9 +33,23 @@ permissions: {}
 
 jobs:
   renovate:
-    name: Renovate
+    name: Renovate (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: go-toolchains
+            repositories: ""
+            autodiscover: "true"
+            renovate-repositories: ""
+            workflows-permission: ""
+          - target: workflow-sources
+            repositories: org-infra
+            autodiscover: "false"
+            renovate-repositories: '["complytime/org-infra"]'
+            workflows-permission: write
 
     permissions:
       contents: read
@@ -54,8 +67,10 @@ jobs:
           client-id: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }} # zizmor: ignore[github-app]
+          repositories: ${{ matrix.repositories }}
           permission-contents: write
           permission-pull-requests: write
+          permission-workflows: ${{ matrix.workflows-permission }}
 
       - name: Run Renovate
         uses: renovatebot/github-action@1376d90bcd3a4d4e7393ae762eea56ac684aee38 # v48.0.0
@@ -64,6 +79,8 @@ jobs:
           token: ${{ steps.generate-token.outputs.token }}
         env:
           LOG_LEVEL: info
+          RENOVATE_AUTODISCOVER: ${{ matrix.autodiscover }}
+          RENOVATE_REPOSITORIES: ${{ matrix.renovate-repositories }}
           RENOVATE_DRY_RUN: ${{ inputs.dry_run != 'none' && inputs.dry_run || '' }}
           RENOVATE_REPORT_TYPE: file
           RENOVATE_REPORT_PATH: /tmp/renovate-report.json
@@ -71,14 +88,14 @@ jobs:
       - name: Generate job summary
         if: always()
         shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           REPORT="/tmp/renovate-report.json"
           if [ ! -f "$REPORT" ]; then
             echo "No Renovate report found; skipping summary."
             exit 0
           fi
-          DRY_RUN="${{ inputs.dry_run }}"
-
           {
             echo "## Renovate Run Summary"
             echo ""
@@ -96,11 +113,12 @@ jobs:
             jq -r '
               .repositories | to_entries[] |
               (.value.packageFiles.gomod // []) as $gomod |
+              [(.value.packageFiles // {} | .[][])] as $package_files |
               ([($gomod[]?.deps // [])[] | select(.depName == "go" and .depType == "golang") | .currentValue] | unique | join(", ")) as $versions |
-              ([($gomod[]?.deps // []) | length] | add // 0) as $deps |
+              ([($package_files[]?.deps // []) | length] | add // 0) as $deps |
               (.value.branches | length) as $prs |
               (if $prs > 0 then "\u26a0\ufe0f Updates"
-               elif ($gomod | length) == 0 then "Skipped (no go.mod)"
+               elif ($package_files | length) == 0 then "Skipped (no managed files)"
                else "\u2705 Up to date"
                end) as $status |
               "| \(.key) | \(if $versions == "" then "-" else $versions end) | \($deps) | \($prs) | \($status) |"
@@ -142,7 +160,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: renovate-report
+          name: renovate-report-${{ matrix.target }}
           path: /tmp/renovate-report.json
           if-no-files-found: ignore
           retention-days: 30

@@ -8,6 +8,8 @@ name: Reusable GitHub Branch Protection Scan
 # A successful audit requires both a zero scan exit code (complete execution)
 # and acceptable policy results from the provider-agnostic Gemara logs.
 # Publish available evidence before reporting operational or policy failures.
+# Source release refs are managed by renovate.json. Keep repository/ref
+# adjacent and unquoted; see docs/WORKFLOW_DEPENDENCIES.md.
 # --------------------------------------------------------------------------
 on:
   workflow_call:
@@ -45,6 +47,7 @@ jobs:
 
     steps:
       - name: Checkout complyctl source
+        id: source-complyctl
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: complytime/complyctl
@@ -52,6 +55,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout complytime-providers
+        id: source-complytime-providers
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: complytime/complytime-providers

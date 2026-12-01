@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0
+# Validate Renovate's source-ref configuration and build the exact CLI/provider
+# release pair from reusable_compliance.yml. No scan, secrets, or write token
+# is used: the smoke test checks local provider discovery and the RPC handshake.
+name: Test Workflow Dependencies
+
+on:
+  pull_request:
+    paths:
+      - "renovate.json"
+      - "renovate-config.js"
+      - "go-toolchain-patches.json"
+      - ".github/workflows/ci_renovate.yml"
+      - ".github/workflows/reusable_compliance.yml"
+      - ".github/workflows/ci_test_workflow_dependencies.yml"
+      - "scripts/compliance-dependencies.py"
+      - "tests/test_compliance_dependencies.cjs"
+      - "tests/test_workflow_dependencies.py"
+      - "Makefile"
+  push:
+    branches: [main]
+    paths:
+      - "renovate.json"
+      - "renovate-config.js"
+      - "go-toolchain-patches.json"
+      - ".github/workflows/ci_renovate.yml"
+      - ".github/workflows/reusable_compliance.yml"
+      - ".github/workflows/ci_test_workflow_dependencies.yml"
+      - "scripts/compliance-dependencies.py"
+      - "tests/test_compliance_dependencies.cjs"
+      - "tests/test_workflow_dependencies.py"
+      - "Makefile"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  configuration:
+    name: Validate dependency configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Test dependency configuration and workflow contracts
+        run: make test
+
+      - name: Validate Renovate configuration
+        run: make validate-renovate
+
+  compatibility:
+    name: Build and smoke-test compliance sources
+    needs: configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      GOTOOLCHAIN: auto
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python dependencies
+        run: make venv
+
+      - name: Read production source refs
+        id: sources
+        run: .venv/bin/python3 scripts/compliance-dependencies.py >> "$GITHUB_OUTPUT"
+
+      - name: Checkout complyctl source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: complytime/complyctl
+          ref: ${{ fromJSON(steps.sources.outputs.refs).complyctl }}
+          path: _complyctl
+          persist-credentials: false
+
+      - name: Checkout complytime-providers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: complytime/complytime-providers
+          ref: ${{ fromJSON(steps.sources.outputs.refs)['complytime-providers'] }}
+          path: _providers
+          persist-credentials: false
+
+      - name: Determine Go version
+        id: go-version
+        run: |
+          set -euo pipefail
+          VERSION=$(awk '/^go / {print $2}' _complyctl/go.mod _providers/go.mod | sort -V | tail -1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.go-version.outputs.version }}
+          cache: false
+
+      - name: Build complyctl
+        working-directory: _complyctl
+        run: make build
+
+      - name: Build ampel provider
+        working-directory: _providers
+        run: make build-ampel-provider
+
+      - name: Smoke-test provider discovery and handshake
+        env:
+          HOME: ${{ runner.temp }}/compliance-smoke-home
+          XDG_DATA_HOME: ${{ runner.temp }}/compliance-smoke-home/.local/share
+          XDG_CACHE_HOME: ${{ runner.temp }}/compliance-smoke-home/.cache
+        run: |
+          set -euo pipefail
+          mkdir -p "$XDG_DATA_HOME/complytime/providers"
+          cp _providers/bin/complyctl-provider-ampel "$XDG_DATA_HOME/complytime/providers/"
+          timeout 60 _complyctl/bin/complyctl providers > providers.txt
+          cat providers.txt
+          grep -Eq '^ampel[[:space:]]+complyctl-provider-ampel[[:space:]]+healthy([[:space:]]|$)' providers.txt

@@ -5,6 +5,11 @@ centralized workflow in org-infra. Creates PRs to bump Go version
 directives (`go` and `toolchain`) in `go.mod` when newer patch
 versions are available.
 
+The same runner also manages org-infra's compliance source release refs in a
+separate, repository-scoped job. See
+[reusable workflow dependency updates](WORKFLOW_DEPENDENCIES.md) for its
+permissions, validation, and maintainer procedure.
+
 ## Overview
 
 ```text
@@ -64,7 +69,7 @@ only run for enabled deps.
 
 ### Adding a new Go repository
 
-1. Add the repo to the `repositories` array in `renovate-config.js`
+1. Confirm the repo matches `autodiscoverFilter` in `renovate-config.js`
 2. Install `complytime-renovate[bot]` on the repo (GitHub settings)
 3. The next daily run (or manual dispatch) will scan the new repo
 
@@ -168,7 +173,7 @@ not been revoked.
 
 ### Run report
 
-Each workflow run uploads a `renovate-report` artifact (JSON, 30-day
+Each Go matrix job uploads a `renovate-report-go-toolchains` artifact (JSON, 30-day
 retention). Download from the GitHub Actions run page to inspect
 which repos were scanned, what updates were found, and what actions
 were taken.
