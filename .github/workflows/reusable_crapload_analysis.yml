@@ -260,7 +260,13 @@ jobs:
           GAZE_CRAPLOAD=$(jq -r '.summary.gaze_crapload // 0' /tmp/crapload-current.json)
 
           if [ "$HAS_BASELINE" = "true" ]; then
-            PASSED=$(jq -r '.comparison.passed // true' /tmp/crapload-current.json)
+            # Validate the type separately: jq's // replaces false,
+            # while jq -e on the value would reject a valid false.
+            if ! jq -e '.comparison.passed | type == "boolean"' /tmp/crapload-current.json >/dev/null 2>&1; then
+              echo "::error::gaze crap baseline comparison must include a boolean comparison.passed."
+              exit 1
+            fi
+            PASSED=$(jq -r '.comparison.passed' /tmp/crapload-current.json)
             REGRESSIONS=$(jq -r '.comparison.regressions // 0' /tmp/crapload-current.json)
             IMPROVEMENTS=$(jq -r '.comparison.improvements // 0' /tmp/crapload-current.json)
             if [ "$PASSED" = "true" ]; then
