@@ -9,6 +9,7 @@ on:
       - ".github/workflows/reusable_crapload_analysis.yml"
       - "scripts/generate-crapload-comment.sh"
       - "scripts/resolve-go-packages.sh"
+      - "tests/test_crapload_comparison.py"
       - "tests/test_crapload_package_resolution.py"
   push:
     branches:
@@ -18,6 +19,7 @@ on:
       - ".github/workflows/reusable_crapload_analysis.yml"
       - "scripts/generate-crapload-comment.sh"
       - "scripts/resolve-go-packages.sh"
+      - "tests/test_crapload_comparison.py"
       - "tests/test_crapload_package_resolution.py"
 
 permissions:
