@@ -49,7 +49,7 @@ lint: lint-yaml lint-python lint-policies ## Run all linters
 .PHONY: lint-yaml
 lint-yaml: $(VENV)/bin/activate ## Lint YAML files
 	@echo "Linting YAML files..."
-	@$(VENV)/bin/yamllint -c .yamllint.yml . .fullsend/repos.yaml
+	@$(VENV)/bin/yamllint -c .yamllint.yml .
 
 .PHONY: lint-python
 lint-python: $(VENV)/bin/activate ## Lint Python files
