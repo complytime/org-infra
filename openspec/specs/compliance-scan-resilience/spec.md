@@ -14,6 +14,7 @@ scan has operational failures or compliance violations.
 #### Scenario: Scan completes with all checks passing
 
 - **GIVEN** the compliance workflow has reached the scan step successfully
+- **AND** complyctl exits with a zero code
 - **WHEN** the Gemara evaluation log reports all controls passed
 - **THEN** all artifacts SHALL be uploaded and the job SHALL report success
 
@@ -23,6 +24,7 @@ scan has operational failures or compliance violations.
 - **WHEN** complyctl exits with a non-zero code (operational failure)
 - **THEN** any artifacts that were generated SHALL still be uploaded
 - **AND** missing artifacts SHALL be skipped with a warning
+- **AND** the final verdict SHALL fail the job after evidence publication
 
 #### Scenario: Some providers fail during scan
 
@@ -50,12 +52,23 @@ using the provider-agnostic Gemara evaluation log as the data source.
 - **WHEN** one or more Gemara evaluation logs exist
 - **THEN** the Step Summary SHALL display per-control results with overall status,
   a summary table, and per-requirement details sourced from the Gemara YAML
+- **AND** scan execution status SHALL appear separately from policy results
+- **AND** a non-zero scan exit SHALL identify an operational error and warn that
+  available policy results may be partial
+
+#### Scenario: Missing scan status or invalid evaluation logs
+
+- **GIVEN** the compliance workflow has reached the publish steps
+- **WHEN** the scan status is missing or an evaluation log is invalid
+- **THEN** the Step Summary SHALL identify the missing status or evidence error
+- **AND** the summary SHALL still publish results from other readable, valid logs
 
 #### Scenario: No Gemara evaluation log exists
 
 - **GIVEN** the compliance workflow has completed the scan step
 - **WHEN** no Gemara evaluation logs were generated
-- **THEN** the Step Summary step SHALL complete without error (empty summary)
+- **THEN** the Step Summary step SHALL complete without error
+- **AND** the summary SHALL display scan execution status and note the missing logs
 
 ### Requirement: Gemara evaluation log is uploaded as a workflow artifact
 
@@ -75,11 +88,13 @@ produced by complyctl during a scan.
 - **WHEN** all providers fail and no evaluation log is generated
 - **THEN** the upload step SHALL warn and continue (not fail the job)
 
-### Requirement: Compliance verdict is based on Gemara evaluation results
+### Requirement: Audit success requires successful execution and acceptable policy results
 
-The compliance workflow SHALL determine the job outcome by parsing the Gemara
-evaluation log, not by using the scan exit code. The scan exit code indicates
-operational success/failure only (per complyctl#618).
+The compliance workflow SHALL require both an explicitly zero scan exit code and
+acceptable results from all Gemara evaluation logs before reporting success.
+The scan exit code establishes operational success, while Gemara evaluation logs
+establish policy results. Neither requirement SHALL override the other.
+The final verdict SHALL run after all evidence publication steps.
 
 #### Scenario: Gemara reports compliance failure
 
@@ -90,10 +105,38 @@ operational success/failure only (per complyctl#618).
 #### Scenario: Gemara reports compliance pass
 
 - **GIVEN** the compliance workflow has completed all upload and publish steps
+- **AND** complyctl exited with a zero code
 - **WHEN** all Gemara evaluation logs have `result: Passed`
 - **THEN** the job SHALL report success
-- **AND** if the scan had an operational failure (non-zero exit code), a warning
-  annotation SHALL note the operational issue
+
+#### Scenario: Gemara reports not applicable
+
+- **GIVEN** the compliance workflow has completed all upload and publish steps
+- **AND** complyctl exited with a zero code and at least one evaluation log exists
+- **WHEN** every log has `result: Passed` or `result: NotApplicable`
+- **THEN** the job SHALL report success
+
+#### Scenario: Operational failure with passing partial results
+
+- **GIVEN** the compliance workflow has completed all upload and publish steps
+- **WHEN** complyctl exited with a non-zero code
+- **AND** available Gemara evaluation logs report passing policy results
+- **THEN** the job SHALL exit with a non-zero code
+- **AND** an error annotation SHALL identify the operational failure
+
+#### Scenario: Missing or invalid scan status
+
+- **GIVEN** the compliance workflow has completed all upload and publish steps
+- **WHEN** no valid scan exit code was produced
+- **THEN** the job SHALL exit with a non-zero code, even if available logs pass
+
+#### Scenario: Invalid evaluation logs
+
+- **GIVEN** the compliance workflow has completed all upload and publish steps
+- **WHEN** any evaluation log is unreadable, malformed, not a YAML mapping, or
+  lacks a recognized top-level result (`Passed`, `Failed`, or `NotApplicable`)
+- **THEN** the job SHALL exit with a non-zero code
+- **AND** an error annotation SHALL distinguish invalid evidence from policy violations
 
 #### Scenario: No Gemara evaluation logs found
 

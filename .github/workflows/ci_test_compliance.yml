@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Tests compliance scan verdicts and evidence publication without live API calls.
+# Runs the reusable workflow's production scripts with a stub complyctl scanner.
+# This self-test runs only in org-infra and is not synced downstream.
+
+name: Test Compliance Workflow
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ci_test_compliance.yml"
+      - ".github/workflows/reusable_compliance.yml"
+      - "tests/test_compliance_workflow.py"
+      - "tests/conftest.py"
+      - "requirements-vuln-scan.txt"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/ci_test_compliance.yml"
+      - ".github/workflows/reusable_compliance.yml"
+      - "tests/test_compliance_workflow.py"
+      - "tests/conftest.py"
+      - "requirements-vuln-scan.txt"
+
+permissions: {}
+
+jobs:
+  test-compliance-workflow:
+    name: Test Compliance Workflow
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          pip install --only-binary=:all: --require-hashes -r requirements-vuln-scan.txt
+
+      - name: Run compliance workflow regression tests
+        run: python -m pytest tests/test_compliance_workflow.py -v
