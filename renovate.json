@@ -1,0 +1,30 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "org-infra source checkout releases only; Dependabot owns action updates",
+  "enabledManagers": ["custom.regex"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Released source checkouts used by the compliance workflow",
+      "managerFilePatterns": ["/^\\.github/workflows/reusable_compliance\\.yml$/"],
+      "matchStrings": [
+        "(?:^|\\r?\\n)[ \\t]+repository: (?<depName>complytime/(?:complyctl|complytime-providers))[ \\t]*\\r?\\n[ \\t]+ref: (?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Review and test the CLI/provider release pair together",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["complytime/complyctl", "complytime/complytime-providers"],
+      "groupName": "compliance source releases",
+      "separateMajorMinor": false,
+      "ignoreUnstable": true,
+      "automerge": false,
+      "labels": ["dependencies", "github_actions"],
+      "commitMessagePrefix": "chore(deps):"
+    }
+  ]
+}

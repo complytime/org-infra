@@ -89,6 +89,15 @@ org-infra/
 
 ---
 
+## Reusable workflow dependency updates
+
+Renovate proposes reviewed release updates for the compliance workflow's
+`complyctl` and `complytime-providers` source pins. See the
+[maintainer procedure](docs/WORKFLOW_DEPENDENCIES.md) for App setup,
+compatibility checks, rollout, and rollback.
+
+---
+
 ## Retired project automation
 
 The project-board sync and sprint-velocity workflows were removed in

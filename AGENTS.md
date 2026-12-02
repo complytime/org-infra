@@ -23,10 +23,13 @@ Makefile                 # Build/test/lint automation
 
 ```bash
 make lint            # yamllint + ruff + policy lint (all linters)
-make test            # pytest -v
+make test            # Node.js tests + pytest -v
 make sync-dry-run    # Preview file sync to org repos
 make clean           # Remove __pycache__ and .pyc
 ```
+
+The Node.js test suite requires Node.js 22+. `make test` prepares the existing
+Python virtual environment and runs both suites.
 
 ## Council Review (AI-assisted PR review)
 

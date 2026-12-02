@@ -1,6 +1,9 @@
 # Dependabot configuration for org-infra itself.
 # Target repo configs are generated dynamically by sync-org-repositories.py
 # from the dependabot section in sync-config.yml.
+# Source checkout refs (with.repository/with.ref) in reusable_compliance.yml
+# are managed by Renovate, not the github-actions ecosystem below.
+# See docs/WORKFLOW_DEPENDENCIES.md.
 # See: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 
 version: 2
