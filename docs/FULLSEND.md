@@ -45,52 +45,78 @@ CLI. Both operations use `fullsend repos install` to reconcile the installation.
 ComplyTime stores `FULLSEND_OPENAI_API_KEY` at the organization level so GitHub
 Actions can share it with the selected repositories. Fullsend CLI v0.57.1 checks
 repository secrets and does not recognize that organization-secret access.
-For installation, updates, and upgrades, supply the key with `--openai-api-key`.
-The CLI cannot retrieve its plaintext value from GitHub Secrets; obtain it through
-the team's credential-management process.
+It reuses an existing repository secret when you omit `--openai-api-key`; if that
+secret is missing, installation and preview fail before changing that repository.
 
-If the key is not already available in your shell, enter it without echoing it or
-putting the literal value into shell history:
+Before previewing or applying, provision any missing repository secret with `gh`.
+Obtain the key through the team's credential-management process; GitHub cannot
+return its plaintext value. This command prompts for the key with input hidden:
 
 ```bash
-read -r -s -p 'OpenAI API key: ' FULLSEND_OPENAI_API_KEY
+gh secret set FULLSEND_OPENAI_API_KEY --repo complytime/complypack
 ```
 
-The flag provisions a repository secret; it is not an option to select the
-organization secret. An actual installation writes repository-level copies of
-`FULLSEND_OPENAI_API_KEY`, which take precedence over the organization secret.
-The key is never written into the manifest. After maintenance, remove those
-repository-level copies if retaining organization-only storage, after confirming
-that every selected repository has access to the organization secret.
+Repeat for each selected repository that needs a secret, including every target
+of a bulk operation. Skip provisioning if the repository secret already exists
+and you are not rotating its value. `gh secret set` writes immediately, even when
+the subsequent Fullsend command uses `--dry-run`.
+
+If the key is already in a Bash variable, pass it through standard input instead:
+
+```bash
+set +x
+gh secret set FULLSEND_OPENAI_API_KEY \
+  --repo complytime/complypack <<< "$FULLSEND_OPENAI_API_KEY"
+unset FULLSEND_OPENAI_API_KEY
+```
+
+Run credential commands in a trusted environment with shell tracing disabled.
+The prompt and standard-input methods keep the key out of process arguments.
+Passing it to Fullsend's `--openai-api-key` flag exposes the expanded value to
+process inspection; silent input and later unsetting a variable do not prevent
+that exposure. The Fullsend commands below omit the flag and reuse the secret.
+
+These repository-level copies take precedence over the organization secret; the
+key is never written into the manifest. After maintenance, remove those copies
+if retaining organization-only storage, after confirming that every selected
+repository has access to the organization secret. Provision them again before
+future maintenance if needed.
 
 ### Preview and apply
 
-Check the CLI version, then preview the change:
+Check the CLI version, then preview one repository:
 
 ```bash
 fullsend --version
-fullsend repos install \
+fullsend repos install complytime/complypack \
   --manifest .fullsend/repos.yaml \
-  --openai-api-key "$FULLSEND_OPENAI_API_KEY" \
   --dry-run
 ```
 
-To preview only one repository, add its name as a positional argument:
+Review the preview, then apply to the same repository:
 
 ```bash
 fullsend repos install complytime/complypack \
-  --manifest .fullsend/repos.yaml \
-  --openai-api-key "$FULLSEND_OPENAI_API_KEY" \
-  --dry-run
+  --manifest .fullsend/repos.yaml
 ```
 
-Review the preview, then apply the change:
+For first-time enrollment or trace-key changes, follow the CLI's guidance to run
+one repository at a time. Inspect and commit generated public trace metadata in
+the local manifest before proceeding to the next repository.
+
+To roll out shared configuration changes to all declared repositories at once,
+omit the repository argument. Preview the bulk operation:
 
 ```bash
 fullsend repos install \
   --manifest .fullsend/repos.yaml \
-  --openai-api-key "$FULLSEND_OPENAI_API_KEY"
-unset FULLSEND_OPENAI_API_KEY
+  --dry-run
+```
+
+After reviewing the bulk preview, apply to all declared repositories:
+
+```bash
+fullsend repos install --manifest .fullsend/repos.yaml
 ```
 
 Fullsend creates initialization PRs for new installations and reconciles existing
@@ -183,6 +209,12 @@ The shared tracker allowlist intentionally retains `fullsend-ai/fullsend` and
 agents can report upstream Fullsend or agent problems. They are not rollout
 repositories, and the allowlist does not grant GitHub permissions by itself.
 Issue creation still requires an available tool and authorized credentials.
+
+Limit reports to these upstream destinations to public, sanitized reproductions
+of Fullsend or agent problems. Do not include secrets, private review content,
+customer data, or internal logs. Review the report before submitting it, and ask
+a ComplyTime maintainer to approve any disclosure whose public status is unclear.
+These are reporting requirements; the allowlist does not filter issue content.
 
 Keep each repository's `config.trace_context` in its own manifest entry. Its
 installation ID and verification keys are public metadata. The private
