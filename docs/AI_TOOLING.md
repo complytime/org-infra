@@ -30,7 +30,7 @@ for selected ComplyTime repositories. The team maintains its rollout manifest at
 `.fullsend/repos.yaml` in `complytime/org-infra` and reviews configuration changes
 through pull requests.
 
-See the [Fullsend setup and maintenance guide](https://github.com/complytime/org-infra/blob/8e8e15f9330f2d39b76582afa7d83dcb6839f2a5/docs/FULLSEND.md?plain=1)
+See the [Fullsend setup and maintenance guide](https://raw.githubusercontent.com/complytime/org-infra/8e8e15f9330f2d39b76582afa7d83dcb6839f2a5/docs/FULLSEND.md)
 for repository enrollment, organization-level OpenAI credentials, update commands,
 and the Pi runtime and agent settings needed for OpenAI reviews.
 

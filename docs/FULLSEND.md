@@ -225,6 +225,6 @@ installation; do not move it to a shared organization secret.
 
 - [AI tooling](AI_TOOLING.md)
 - [Fullsend repository](https://github.com/fullsend-ai/fullsend)
-- [Fullsend v0.57.1 repository CLI reference](https://github.com/fullsend-ai/fullsend/blob/v0.57.1/docs/cli/repos.md?plain=1)
-- [Fullsend v0.57.1 Pi runtime](https://github.com/fullsend-ai/fullsend/blob/v0.57.1/docs/runtimes/pi.md?plain=1)
-- [Fullsend v0.57.1 configuration reference](https://github.com/fullsend-ai/fullsend/blob/v0.57.1/docs/reference/config-reference.md?plain=1)
+- [Fullsend v0.57.1 repository CLI reference](https://raw.githubusercontent.com/fullsend-ai/fullsend/v0.57.1/docs/cli/repos.md)
+- [Fullsend v0.57.1 Pi runtime](https://raw.githubusercontent.com/fullsend-ai/fullsend/v0.57.1/docs/runtimes/pi.md)
+- [Fullsend v0.57.1 configuration reference](https://raw.githubusercontent.com/fullsend-ai/fullsend/v0.57.1/docs/reference/config-reference.md)
