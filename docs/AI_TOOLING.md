@@ -23,13 +23,24 @@ Any AI agent that supports command loading can use this repository's AI tooling:
 3. Read `.specify/memory/constitution.md` for coding standards
 4. Reference `.opencode/commands/` for project-specific command definitions
 
+## Fullsend PR Reviews
+
+[Fullsend](https://github.com/fullsend-ai/fullsend) provides automated PR reviews
+for selected ComplyTime repositories. The team maintains its rollout manifest at
+`.fullsend/repos.yaml` in `complytime/org-infra` and reviews configuration changes
+through pull requests.
+
+See the [Fullsend setup and maintenance guide](https://github.com/complytime/org-infra/blob/main/docs/FULLSEND.md)
+for repository enrollment, organization-level OpenAI credentials, update commands,
+and the Pi runtime and agent settings needed for OpenAI reviews.
+
 ## Commands
 
 ### `/uf.review-pr <number>`
 
 Reviews a pull request for alignment, security, and compliance. Designed to be token-efficient and CI-aware.
 
-```
+```text
 /uf.review-pr 42
 ```
 
@@ -51,7 +62,7 @@ Reviews a pull request for alignment, security, and compliance. Designed to be t
 
 Commands are action-oriented prompts that the agent executes when invoked. They go in `.opencode/commands/`. Framework commands (speckit.\*, opsx-\*) are managed by the plugin and should not be committed.
 
-### File structure
+### Command file structure
 
 1. Create `.opencode/commands/your-command.md`
 2. Add YAML frontmatter:
@@ -79,7 +90,7 @@ See `.opencode/commands/uf.review-pr.md` as a reference implementation.
 
 Skills provide domain knowledge the agent loads as context when activated. Unlike commands (which define *what to do*), skills define *how to think* about a specific domain. No skills are shipped initially — the structure is ready for contributors to add them.
 
-### File structure
+### Skill file structure
 
 1. Create a directory: `.agents/skills/your-skill-name/`
 2. Add a `SKILL.md` with YAML frontmatter:
@@ -106,20 +117,20 @@ Skills provide domain knowledge the agent loads as context when activated. Unlik
 
 ## Key Files
 
-| File                              | Purpose                                                               |
-|-----------------------------------|-----------------------------------------------------------------------|
-| `.specify/memory/constitution.md` | Organizational governance and coding standards                        |
-| `docs/AI_TOOLING.md`              | This file — AI tooling documentation                                  |
-| `.agents/skills/`                 | Directory for AI skills — agent-agnostic, auto-discovered by OpenCode |
+| File                                 | Purpose                                                               |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `.specify/memory/constitution.md`    | Organizational governance and coding standards                        |
+| `docs/AI_TOOLING.md`                 | This file — AI tooling documentation                                  |
+| `.agents/skills/`                    | Directory for AI skills — agent-agnostic, auto-discovered by OpenCode |
 | `.opencode/commands/uf.review-pr.md` | PR review command                                                     |
-| `specs/`                          | Feature specifications — SpecKit output                               |
-| `openspec/`                       | Feature specifications — OpenSpec output                              |
+| `specs/`                             | Feature specifications — SpecKit output                               |
+| `openspec/`                          | Feature specifications — OpenSpec output                              |
 
 ## Specifications
 
 Features are managed via spec-driven development. SpecKit and OpenSpec use separate output directories with coordinated sequential numbering:
 
-```
+```text
 specs/                        # SpecKit output
 ├── 001-first-feature/
 │   └── spec.md
