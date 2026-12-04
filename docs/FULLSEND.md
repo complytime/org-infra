@@ -42,11 +42,14 @@ CLI. Both operations use `fullsend repos install` to reconcile the installation.
 
 ### Supply the OpenAI key
 
-ComplyTime stores `FULLSEND_OPENAI_API_KEY` at the organization level so GitHub
-Actions can share it with the selected repositories. Fullsend CLI v0.57.1 checks
-repository secrets and does not recognize that organization-secret access.
-It reuses an existing repository secret when you omit `--openai-api-key`; if that
-secret is missing, installation and preview fail before changing that repository.
+Organization-level access to `FULLSEND_OPENAI_API_KEY` is sufficient for normal
+Actions-based PR reviews. Repository-level copies are only an installer
+workaround, not the steady state. The Fullsend CLI v0.57.1 installer checks
+repository secrets and does not recognize organization-secret access
+([fullsend-ai/fullsend#9959](https://github.com/fullsend-ai/fullsend/issues/9959));
+v0.58.0 does not fix this. It reuses an existing repository secret when you omit
+`--openai-api-key`; if that secret is missing, installation and preview fail
+before changing that repository.
 
 Before previewing or applying, provision any missing repository secret with `gh`.
 Obtain the key through the team's credential-management process; GitHub cannot
