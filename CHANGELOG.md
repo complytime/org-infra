@@ -53,6 +53,16 @@
 
 ### Changed
 
+- **Workflow token permissions**: Dependency approval no longer receives
+  content-write authority; a separate eligible auto-merge job retains it.
+  Release preflight validates with a read-only token, then publishes the
+  exact validated commit from a checkout-free tag job under the same
+  concurrency lock. Caller inputs, outputs, and required grants remain
+  compatible. Necessary reusable-workflow caller writes may still trigger
+  Scorecard alerts. See `docs/RELEASE_PROCESS.md`.
+  - Spec: `openspec/changes/isolate-workflow-write-permissions/specs/org-owned-auto-merge/spec.md`
+  - Spec: `openspec/changes/isolate-workflow-write-permissions/specs/release-preflight/spec.md`
+
 - **Constitution**: v1.3.0 documents the org-infra-only workflow naming
   convention (`sync_` / `report_` prefixes).
 

@@ -60,6 +60,11 @@ The release pipeline is split into two reusable workflows that compose with exis
 
 The preflight workflow is universal — every release type uses it. Downstream jobs branch based on what the repo produces.
 
+Within preflight, read-only validation (`contents: read`, `checks: read`)
+finishes before a separate checkout-free tag-publication job
+(`contents: write`) runs. The tag targets the validated commit, not a
+fresh branch checkout. Both jobs share the preflight concurrency lock.
+
 ## Prerequisites
 
 Before adopting the reusable workflows, verify:
@@ -107,6 +112,9 @@ jobs:
   preflight:
     # Validates tag, verifies CI checks passed, creates annotated tag
     uses: complytime/org-infra/.github/workflows/reusable_release_preflight.yml@main
+    permissions:
+      contents: write
+      checks: read
     with:
       tag: ${{ inputs.tag }}
       # ci_checks: '["Custom Check / job-name"]'  # Uncomment to override auto-discovery
@@ -119,6 +127,9 @@ jobs:
     if: needs.preflight.outputs.tag != ''
     # Runs GoReleaser with cosign signing and syft SBOMs
     uses: complytime/org-infra/.github/workflows/reusable_release_goreleaser.yml@main
+    permissions:
+      contents: write
+      id-token: write
     with:
       tag: ${{ needs.preflight.outputs.tag }}
 ```
@@ -153,6 +164,9 @@ permissions: {}
 jobs:
   preflight:
     uses: complytime/org-infra/.github/workflows/reusable_release_preflight.yml@main
+    permissions:
+      contents: write
+      checks: read
     with:
       tag: ${{ inputs.tag }}
 
@@ -230,6 +244,9 @@ permissions: {}
 jobs:
   preflight:
     uses: complytime/org-infra/.github/workflows/reusable_release_preflight.yml@main
+    permissions:
+      contents: write
+      checks: read
     with:
       tag: ${{ inputs.tag }}
 
@@ -282,6 +299,9 @@ permissions: {}
 jobs:
   preflight:
     uses: complytime/org-infra/.github/workflows/reusable_release_preflight.yml@main
+    permissions:
+      contents: write
+      checks: read
     with:
       tag: ${{ inputs.tag }}
 
@@ -290,6 +310,9 @@ jobs:
     needs: preflight
     if: needs.preflight.outputs.tag != ''
     uses: complytime/org-infra/.github/workflows/reusable_release_goreleaser.yml@main
+    permissions:
+      contents: write
+      id-token: write
     with:
       tag: ${{ needs.preflight.outputs.tag }}
 
@@ -388,6 +411,9 @@ Example override:
 ```yaml
 preflight:
   uses: complytime/org-infra/.github/workflows/reusable_release_preflight.yml@main
+  permissions:
+    contents: write
+    checks: read
   with:
     tag: ${{ inputs.tag }}
     ci_checks: '["unit-test", "Build and test", "Unit + Integration Tests (Go 1.24)"]'
@@ -457,6 +483,26 @@ signs:
 
 ### `reusable_release_preflight.yml`
 
+**Caller permissions required:**
+
+| Permission        | Reason                                   |
+|-------------------|------------------------------------------|
+| `contents: write` | Authorize annotated tag publication      |
+| `checks: read`    | Authorize validation of CI check results |
+
+Keep these grants on the calling job even though validation itself now
+uses a read-only token. Called workflows can restrict permissions, not
+elevate them. The separate tag-publication job receives content-write
+authority and uses the exact validated commit without checking out code.
+These caller grants were also required before the job split; callers
+that already supply them need no additional permissions.
+
+The preflight workflow holds `release-${{ github.repository }}` as its
+concurrency group across validation and publication. Do not use that same
+group on the calling workflow or calling job, which would contend for
+its own lock. During live acceptance, confirm a second caller waits while
+the first preflight runs; local script tests do not exercise scheduling.
+
 **Inputs:**
 
 | Input              | Type      | Required | Default      | Description                                                                       |
@@ -475,10 +521,10 @@ signs:
 
 **Outputs:**
 
-| Output        | Description                                                                                               |
-|---------------|-----------------------------------------------------------------------------------------------------------|
-| `tag`         | The validated tag string (empty if validation failed)                                                     |
-| `tag_created` | Whether a new tag was created (`true` / `false`). `false` on re-runs where the tag already exists at HEAD |
+| Output        | Description                                                                           |
+|---------------|---------------------------------------------------------------------------------------|
+| `tag`         | The validated tag, emitted after successful publication or rerun verification.        |
+| `tag_created` | Whether a new tag was created (`true` / `false`); `false` for verified existing tags. |
 
 ### `reusable_release_goreleaser.yml`
 
@@ -501,7 +547,7 @@ signs:
 
 Use this checklist when migrating your repository to the reusable release workflows:
 
-### Prerequisites
+### Migration Prerequisites
 
 - [ ] Repo has `ci_checks.yml` and `ci_security.yml` synced from org-infra
 - [ ] Repo has `ci_local.yml` with test/build jobs (or plan to use `ci_checks` override)
@@ -575,10 +621,15 @@ Use this checklist when migrating your repository to the reusable release workfl
 **How it works:** The preflight has smart re-run detection. If the tag already exists and points at HEAD (the same commit), the preflight treats this as a re-run:
 - Skips semver ordering verification (already validated)
 - Skips unreleased commits check (already validated)
-- Skips tag creation (already done)
+- Rechecks the remote tag in the publication job without recreating it
 - Outputs `tag_created=false` and the validated `tag`
 
 The downstream GoReleaser job will re-run and complete the release. No manual tag deletion is needed.
+
+Publication refuses a tag that now resolves to a conflicting commit, or
+one that disappeared after rerun validation. Investigate the remote tag
+and the selected release commit; do not delete or move an existing tag
+to bypass the refusal.
 
 **If the tag points at a different commit:** The preflight will fail with `Tag already exists at commit <sha> — refusing to move an existing tag`. This is intentional — tags are immutable. Use a new version number.
 
