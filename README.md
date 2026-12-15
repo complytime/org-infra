@@ -92,9 +92,10 @@ org-infra/
 ## Reusable workflow dependency updates
 
 Renovate proposes reviewed release updates for the compliance workflow's
-`complyctl` and `complytime-providers` source pins. See the
-[maintainer procedure](docs/WORKFLOW_DEPENDENCIES.md) for App setup,
-compatibility checks, rollout, and rollback.
+`complyctl` and `complytime-providers` source pins, plus separate updates for
+the CRAP workflow's Gaze default and adopted root Makefile Gaze pins. See
+[docs/WORKFLOW_DEPENDENCIES.md](docs/WORKFLOW_DEPENDENCIES.md) for App setup,
+compatibility checks, consumer adoption, rollout, and rollback.
 
 ---
 

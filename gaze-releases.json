@@ -1,0 +1,31 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Reviewed Gaze Makefile releases alongside the Go patch-only preset",
+  "enabledManagers": ["gomod", "custom.regex"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Stable Gaze release assigned in a consumer root Makefile",
+      "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": [
+        "(?:^|\\r?\\n)GAZE_VERSION[ \\t]*\\?=[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "unbound-force/gaze",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Review Gaze releases separately from Go and compliance sources",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["unbound-force/gaze"],
+      "groupName": "Gaze releases",
+      "separateMajorMinor": true,
+      "ignoreUnstable": true,
+      "automerge": false,
+      "labels": ["dependencies"],
+      "commitMessagePrefix": "chore(deps):"
+    }
+  ]
+}

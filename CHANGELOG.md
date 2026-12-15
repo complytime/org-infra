@@ -4,6 +4,14 @@
 
 ### Added
 
+- **Managed Gaze releases**: Extended the existing Renovate runner to update
+  the CRAP workflow default and stable root Makefile `GAZE_VERSION` pins in
+  separate, reviewed Gaze PRs. Pinned the workflow to the current v1
+  installation path's last release, v1.9.0, and added a production-pin
+  compatibility smoke check. Consumer version-isolated Makefile adoption
+  and authenticated rollout remain separate steps. See
+  `docs/WORKFLOW_DEPENDENCIES.md`. (#170)
+
 - **Pinact action version verification**: Added `pinact` job to
   `reusable_ci.yml` as a CI hard gate for GitHub Actions SHA verification
   and version comment validation, plus advisory version freshness warnings.

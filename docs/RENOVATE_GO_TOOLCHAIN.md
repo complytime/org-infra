@@ -7,8 +7,16 @@ versions are available.
 
 The same runner also manages org-infra's compliance source release refs in a
 separate, repository-scoped job. See
-[reusable workflow dependency updates](WORKFLOW_DEPENDENCIES.md) for its
+[docs/WORKFLOW_DEPENDENCIES.md](WORKFLOW_DEPENDENCIES.md) for its
 permissions, validation, and maintainer procedure.
+
+The downstream job also manages adopted root Makefile Gaze release pins
+through `gaze-releases.json`, loaded after the Go-only preset. That preset
+enables `custom.regex` alongside `gomod`; the Go dependency rules below
+remain unchanged. Gaze updates require separate review, do not update workflow
+files downstream, and do not grant additional App permissions. See
+[docs/WORKFLOW_DEPENDENCIES.md](WORKFLOW_DEPENDENCIES.md#manage-gaze-releases)
+for bootstrap and version-isolated local installation.
 
 ## Overview
 

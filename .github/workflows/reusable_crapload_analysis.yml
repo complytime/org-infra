@@ -19,7 +19,8 @@ on:
       gaze-version:
         description: "Gaze version tag to install via go install"
         type: string
-        default: "latest"
+        # renovate: depName=unbound-force/gaze
+        default: "v1.9.0"
       baseline-file:
         description: "Path to committed baseline thresholds file"
         type: string

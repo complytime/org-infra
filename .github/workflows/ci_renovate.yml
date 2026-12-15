@@ -1,9 +1,10 @@
 # Centralized Renovate Runner
 # ===========================
 # Runs Renovate via GitHub Actions on a daily schedule to manage Go
-# toolchain patch updates across configured repositories and source release
-# updates in org-infra. Rules live in renovate-config.js,
-# go-toolchain-patches.json, and org-infra's local renovate.json.
+# toolchain patch updates and adopted Makefile Gaze pins across repositories,
+# plus source and Gaze workflow release updates in org-infra. Rules live in
+# renovate-config.js, go-toolchain-patches.json, gaze-releases.json, and
+# org-infra's local renovate.json.
 #
 # Authentication uses a dedicated GitHub App (complytime-renovate[bot])
 # with separate tokens: only the org-infra run requests workflows:write.

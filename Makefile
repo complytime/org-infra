@@ -115,11 +115,16 @@ test: $(VENV)/bin/activate test-renovate ## Run all tests
 
 .PHONY: test-renovate
 test-renovate: ## Test Renovate config and regex matching (requires Node.js 22+)
-	node --test tests/test_compliance_dependencies.cjs
+	node --test tests/test_compliance_dependencies.cjs tests/test_gaze_dependencies.cjs
+
+.PHONY: test-gaze
+test-gaze: $(VENV)/bin/activate ## Build production-pinned Gaze and check JSON/baseline compatibility
+	@version=$$($(VENV_PYTHON) scripts/gaze-dependency.py) && \
+		bash scripts/smoke-gaze.sh "$$version"
 
 .PHONY: validate-renovate
 validate-renovate: ## Validate Renovate configs (requires Node.js 24.22.3+ and npm)
-	npx --yes --package=$(RENOVATE_PACKAGE) renovate-config-validator --strict --no-global renovate.json
+	npx --yes --package=$(RENOVATE_PACKAGE) renovate-config-validator --strict --no-global renovate.json gaze-releases.json
 	npx --yes --package=$(RENOVATE_PACKAGE) renovate-config-validator go-toolchain-patches.json renovate-config.js
 
 ##@ Clean

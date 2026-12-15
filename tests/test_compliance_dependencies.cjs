@@ -77,7 +77,7 @@ for (const ref of ['main', 'latest', '${{ inputs.ref }}', 'v1.2.3-rc.1', 'v1.2',
 }
 
 test('matches only the intended workflow file', () => {
-  assert.equal(config.customManagers.length, 1);
+  assert.equal(config.customManagers.length, 2);
   const pattern = manager.managerFilePatterns[0];
   const fileRegex = new RegExp(pattern.slice(1, -1));
   assert.equal(fileRegex.test(workflowPath), true);
@@ -109,6 +109,7 @@ test('the org-infra config does not enable Dependabot-owned managers', () => {
   assert.deepEqual(globalConfig.autodiscoverFilter, ['complytime/*', '!complytime/org-infra']);
   assert.deepEqual(globalConfig.globalExtends, [
     'github>complytime/org-infra:go-toolchain-patches',
+    'github>complytime/org-infra:gaze-releases',
   ]);
 });
 
