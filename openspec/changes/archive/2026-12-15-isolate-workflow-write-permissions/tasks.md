@@ -37,12 +37,11 @@
   zizmor, YAML lint, and verified existing action pins.
 - [x] 3.2 Run repository tests and lint for `tests/` and `scripts/`;
   compare any failures with the base branch rather than weaken gates.
-- [x] 3.3 Validate `openspec/changes/isolate-workflow-write-permissions/`
+- [x] 3.3 Validate this change before archival
   and preview the dependency consumer using the real sync transformation;
   record evidence in its `verification.md`.
 - [x] 3.4 Review the complete branch diff and record local checks and
-  outstanding live acceptance in
-  `openspec/changes/isolate-workflow-write-permissions/verification.md`.
+  outstanding live acceptance in the adjacent `verification.md`.
 - [x] 3.5 Fix CI documentation checks in `docs/RELEASE_PROCESS.md`,
   `docs/RELEASE_WORKFLOWS.md`, and this change's `proposal.md` and two
   `specs/*/spec.md` files; verify all nine changed Markdown files with CI's
@@ -54,4 +53,5 @@
   downstream release workflow SHA pins.
 - Confirm GitHub authorization, dependency automation, and a controlled
   release end to end; do not create tags or releases during local tests.
-- Archive the change after review and rollout acceptance.
+- Archival records completed implementation and review; the live
+  acceptance and rollout obligations above remain outstanding.

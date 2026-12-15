@@ -31,9 +31,10 @@ change eligibility gates, publish a release, or modify downstream repos.
 - The real `transform_workflow_refs` rendered the dependency consumer
   locally without local reusable-workflow references. The rendering used
   the verified base commit as a placeholder, not an advertised release.
-- OpenSpec strict change validation passed. It reports existing malformed
-  main-spec section headers as archive blockers; this PR does not archive
-  the change or undertake a repository-wide spec-format migration.
+- OpenSpec strict change validation passed. Initial checks identified
+  malformed main-spec section headers as archive blockers. The later
+  archive step repairs only the two affected main specs, not the rest of
+  the repository's legacy spec formatting.
 - Gaze is not applicable: this repository has no Go module.
 
 ## Documentation assessment
@@ -109,6 +110,20 @@ and Go installations, consistent with its existing Python setup; explicit
 Go setup is a non-blocking runtime-reproducibility follow-up. Formatting
 of the modified dependency test module follows the configured mandatory
 formatter. Unrelated files remain untouched.
+
+## Archive status
+
+Archived on 2026-12-15 at the user's request in PR #806, with the delta
+requirements synchronized into `openspec/specs/org-owned-auto-merge/spec.md`
+and `openspec/specs/release-preflight/spec.md`. Only those two main specs
+received heading repairs. Their unaffected requirements and scenarios
+remain unchanged.
+
+Both synchronized specs pass strict validation. Repository-wide spec
+validation improves from zero passing and 36 failing to two passing and
+34 failing; those remaining legacy-format failures predate this PR and
+are outside its scope. Archival does not certify the live acceptance and
+rollout work below.
 
 ## Live acceptance and rollout
 

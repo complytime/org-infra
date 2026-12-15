@@ -60,8 +60,8 @@
   concurrency lock. Caller inputs, outputs, and required grants remain
   compatible. Necessary reusable-workflow caller writes may still trigger
   Scorecard alerts. See `docs/RELEASE_PROCESS.md`.
-  - Spec: `openspec/changes/isolate-workflow-write-permissions/specs/org-owned-auto-merge/spec.md`
-  - Spec: `openspec/changes/isolate-workflow-write-permissions/specs/release-preflight/spec.md`
+  - Spec: `openspec/specs/org-owned-auto-merge/spec.md`
+  - Spec: `openspec/specs/release-preflight/spec.md`
 
 - **Constitution**: v1.3.0 documents the org-infra-only workflow naming
   convention (`sync_` / `report_` prefixes).
