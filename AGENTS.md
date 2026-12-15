@@ -24,12 +24,22 @@ Makefile                 # Build/test/lint automation
 ```bash
 make lint            # yamllint + ruff + policy lint (all linters)
 make test            # Node.js tests + pytest -v
+make test-gaze       # Check pinned Gaze JSON/baseline compatibility
 make sync-dry-run    # Preview file sync to org repos
 make clean           # Remove __pycache__ and .pyc
 ```
 
 The Node.js test suite requires Node.js 22+. `make test` prepares the existing
 Python virtual environment and runs both suites.
+
+The Renovate runner loads `go-toolchain-patches.json` followed by
+`gaze-releases.json`, enabling Go patch updates and stable root Makefile
+Gaze pins without managing module dependencies or action refs. Local
+`renovate.json` adds the org-infra-only workflow-default manager.
+`make test-gaze` requires Go, jq, and module-cache/network access; it uses
+`scripts/gaze-dependency.py` to read the production pin and
+`scripts/smoke-gaze.sh` to install into a temporary GOBIN.
+See `docs/WORKFLOW_DEPENDENCIES.md` for consumer adoption and rollout.
 
 ## Council Review (AI-assisted PR review)
 

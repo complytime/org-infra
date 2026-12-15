@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# Validate Renovate's source-ref configuration and build the exact CLI/provider
-# release pair from reusable_compliance.yml. No scan, secrets, or write token
-# is used: the smoke test checks local provider discovery and the RPC handshake.
+# Validate Renovate's release configuration, build the exact CLI/provider pair,
+# and check the production Gaze pin. No scan, secrets, or write token is used.
 name: Test Workflow Dependencies
 
 on:
@@ -10,12 +9,22 @@ on:
       - "renovate.json"
       - "renovate-config.js"
       - "go-toolchain-patches.json"
+      - "gaze-releases.json"
       - ".github/workflows/ci_renovate.yml"
       - ".github/workflows/reusable_compliance.yml"
+      - ".github/workflows/reusable_crapload_analysis.yml"
       - ".github/workflows/ci_test_workflow_dependencies.yml"
       - "scripts/compliance-dependencies.py"
+      - "scripts/gaze-dependency.py"
+      - "scripts/smoke-gaze.sh"
+      - "scripts/compare-crapload.sh"
+      - "scripts/generate-crapload-comment.sh"
+      - "tests/test_crapload_comparison.py"
       - "tests/test_compliance_dependencies.cjs"
       - "tests/test_workflow_dependencies.py"
+      - "tests/test_gaze_dependencies.cjs"
+      - "tests/test_gaze_dependencies.py"
+      - "docs/WORKFLOW_DEPENDENCIES.md"
       - "Makefile"
   push:
     branches: [main]
@@ -23,12 +32,22 @@ on:
       - "renovate.json"
       - "renovate-config.js"
       - "go-toolchain-patches.json"
+      - "gaze-releases.json"
       - ".github/workflows/ci_renovate.yml"
       - ".github/workflows/reusable_compliance.yml"
+      - ".github/workflows/reusable_crapload_analysis.yml"
       - ".github/workflows/ci_test_workflow_dependencies.yml"
       - "scripts/compliance-dependencies.py"
+      - "scripts/gaze-dependency.py"
+      - "scripts/smoke-gaze.sh"
+      - "scripts/compare-crapload.sh"
+      - "scripts/generate-crapload-comment.sh"
+      - "tests/test_crapload_comparison.py"
       - "tests/test_compliance_dependencies.cjs"
       - "tests/test_workflow_dependencies.py"
+      - "tests/test_gaze_dependencies.cjs"
+      - "tests/test_gaze_dependencies.py"
+      - "docs/WORKFLOW_DEPENDENCIES.md"
       - "Makefile"
   workflow_dispatch:
 
@@ -57,6 +76,28 @@ jobs:
 
       - name: Validate Renovate configuration
         run: make validate-renovate
+
+  gaze-compatibility:
+    name: Build and smoke-test Gaze
+    needs: configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Check production Gaze compatibility
+        run: make test-gaze
 
   compatibility:
     name: Build and smoke-test compliance sources

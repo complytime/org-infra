@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "org-infra source checkout releases only; Dependabot owns action updates",
+  "description": "Workflow source and Gaze releases; Dependabot owns action updates",
   "enabledManagers": ["custom.regex"],
   "customManagers": [
     {
@@ -10,6 +10,17 @@
       "matchStrings": [
         "(?:^|\\r?\\n)[ \\t]+repository: (?<depName>complytime/(?:complyctl|complytime-providers))[ \\t]*\\r?\\n[ \\t]+ref: (?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)"
       ],
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Annotated Gaze default in the production CRAP workflow",
+      "managerFilePatterns": ["/^\\.github/workflows/reusable_crapload_analysis\\.yml$/"],
+      "matchStrings": [
+        "(?:^|\\r?\\n)[ \\t]+# renovate: depName=unbound-force/gaze[ \\t]*\\r?\\n[ \\t]+default: \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\"[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "unbound-force/gaze",
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "semver"
     }

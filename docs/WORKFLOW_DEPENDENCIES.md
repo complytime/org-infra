@@ -5,6 +5,10 @@ Renovate proposes release updates for the `complyctl` and
 Maintainers review and test the release pair before merging, keeping compliance
 checks on explicit releases rather than a moving branch.
 
+The same runner proposes Gaze release updates for CRAP analysis and for
+consumer Makefiles that adopt a stable `GAZE_VERSION` pin. Gaze updates have
+their own PR group; they do not join the CLI/provider release pair.
+
 ## Dependency ownership
 
 - **GitHub Actions `uses:` refs:** Dependabot (`.github/dependabot.yml`).
@@ -12,6 +16,9 @@ checks on explicit releases rather than a moving branch.
   `sync-config.yml`).
 - **Downstream Go toolchain patches:** Renovate (`go-toolchain-patches.json`).
 - **Compliance source checkout releases:** Renovate (`renovate.json`).
+- **Gaze workflow default:** Renovate (`renovate.json` and
+  `gaze-releases.json`).
+- **Adopted root Makefile Gaze pins:** Renovate (`gaze-releases.json`).
 
 Dependabot's GitHub Actions ecosystem does not manage arbitrary
 `actions/checkout` inputs. Renovate uses a custom regex manager limited to
@@ -20,9 +27,12 @@ The `github-releases` datasource selects published releases, not arbitrary
 tags. Prereleases are excluded. Major, minor, and patch releases require
 maintainer review; automerge is disabled.
 
-The repository-local `renovate.json` replaces the globally inherited Go-only
-manager list with `custom.regex`. It does not enable Renovate's GitHub Actions
-manager or change dependency ownership in other repositories. Available CLI
+The global configuration loads the Go patch-only preset, then the Gaze preset.
+The latter enables `gomod` and `custom.regex`, preserving the former's rules
+that disable module dependencies and non-patch Go updates. The repository-local
+`renovate.json` restricts org-infra to `custom.regex`.
+Neither preset enables Renovate's GitHub Actions
+manager or changes dependency ownership in other repositories. Available CLI
 and provider updates share one PR so CI tests the proposed pair together;
 a release of only one repository can still produce a PR.
 
@@ -46,7 +56,7 @@ normal run:
 
 5. Inspect the `workflow-sources` matrix job and its
    `renovate-report-workflow-sources` artifact. Confirm that only the two source
-   refs are proposed for update, with no branches or PRs created.
+   refs and production Gaze default are managed, with no branches or PRs created.
 6. After reviewing the dry run, allow the daily schedule or start a normal run:
 
    ```bash
@@ -108,6 +118,7 @@ action's default major.
 make test-renovate
 make validate-renovate
 make test
+make test-gaze
 .venv/bin/python3 scripts/compliance-dependencies.py
 make lint
 ```
@@ -140,6 +151,96 @@ agree on the production refs without duplicating pinned versions.
 This configuration manages release tags only. Commit-SHA source pinning needs
 an explicit version-to-SHA update design; do not replace a tag with a bare SHA
 and assume the current extractor will maintain it.
+
+## Manage Gaze releases
+
+The production CRAP workflow defaults to the last v1 release, v1.9.0,
+instead of `latest`. Its existing `gaze-version` input still permits explicit
+overrides. The install command uses Gaze's v1 module path. The upstream
+v2 releases require `github.com/unbound-force/gaze/v2/cmd/gaze`; a major
+upgrade therefore requires a reviewed module-path migration as well as the
+version bump. Renovate may propose that upgrade, but its compatibility check
+must pass before merge.
+
+The shared preset matches only a root `Makefile` assignment in the form
+`GAZE_VERSION ?= vX.Y.Z`. The org-infra-only manager matches the annotated
+default in `.github/workflows/reusable_crapload_analysis.yml`. Both use published
+GitHub releases, exclude prereleases, and disable automerge. The downstream
+`go-toolchains` job retains its existing contents/PR permissions; it does not
+gain workflow-write permission. Its name is retained for existing run reports,
+even though it now also discovers adopted Makefile pins.
+
+### Adopt a consumer Makefile
+
+1. Read the production default from org-infra and select that tested release.
+   Replace `GAZE_VERSION ?= latest` with a stable tag. Renovate intentionally
+   does not bootstrap floating `latest`, expression-valued, or prerelease pins.
+2. Replace the PATH-only installation check with a version-scoped binary path,
+   as shown below. Replace every Make target's bare `gaze` invocation with
+   `"$(GAZE)"`, including analysis, baseline generation, and baseline checking.
+   Keep the repository's test prerequisites, thresholds, and baseline commands.
+3. Add `.tools/` to that repository's `.gitignore`. Test with no Gaze on PATH,
+   an unrelated Gaze on PATH, and a different `GAZE_VERSION` override.
+4. Confirm the Renovate App is installed and the repository does not override
+   `enabledManagers` to disable `custom.regex`. Merge this bootstrap through
+   the consumer's normal specification, testing, and review process.
+
+This Makefile example demonstrates installation and version selection;
+`gaze-version` is a diagnostic target, not a replacement for quality gates:
+
+```makefile
+GAZE_VERSION ?= v1.9.0
+GAZE_BIN_DIR := $(CURDIR)/.tools/gaze/$(GAZE_VERSION)
+GAZE := $(GAZE_BIN_DIR)/gaze
+
+$(GAZE): ; @mkdir -p "$(GAZE_BIN_DIR)" && \
+  GOBIN="$(GAZE_BIN_DIR)" GOTOOLCHAIN=auto \
+  go install "github.com/unbound-force/gaze/cmd/gaze@$(GAZE_VERSION)"
+
+.PHONY: ensure-gaze gaze-version
+ensure-gaze: $(GAZE)
+
+gaze-version: ensure-gaze ; @"$(GAZE)" --version
+```
+
+A version override selects a different installation directory. The targets
+never accept an arbitrary binary from PATH. As with Go's own module cache,
+this assumes trusted local build directories; remove the specific version
+directory if its binary has been manually replaced or corrupted.
+
+### Review and validate a Gaze update
+
+1. Review upstream release notes, Go requirements, module paths, JSON schema,
+   and scoring changes. In org-infra, require **Build and smoke-test Gaze**.
+   It installs the actual production pin into a temporary GOBIN and exercises
+   `report`, `crap`, and passing/failing baseline comparisons on a fixture.
+   The smoke check also runs production JSON-to-output handling and comment
+   generation for no-baseline, passing-baseline, and failing-baseline results.
+   Missing comparison summaries and invalid numeric summary fields must fail.
+   Run the same check locally with `make test-gaze`; it requires Go, jq,
+   network/module-cache access, and the existing Python environment.
+2. In a consumer PR, run that repository's normal tests and CRAP analysis.
+   A fixture smoke check does not certify every consumer baseline. Do not
+   automatically regenerate a real baseline to conceal changed scores.
+3. Merge org-infra and consumer PRs separately. Keep each consumer's local
+   Makefile pin aligned with its CI workflow: explicitly pass its stable tag
+   as `gaze-version` when it needs to retain the old release during rollout.
+   Workflow consumers pinned to an org-infra SHA/release also need that ref
+   updated. Neither Renovate nor file sync makes this rollout atomic.
+4. After merging the infrastructure, run the existing authenticated dry-run.
+   Inspect both `renovate-report-workflow-sources` (the workflow default) and
+   `renovate-report-go-toolchains` (adopted Makefiles). Check the extracted
+   Gaze dependency and proposed PR group, and confirm that unrelated actions
+   and modules remain unmanaged by Renovate.
+5. For rollback, open reviewed PRs restoring the last compatible Gaze pin and,
+   for a module-major migration, its install path. Rerun compatibility checks.
+   Keep affected consumer CI overrides aligned until their rollback merges.
+
+This org-infra change delivers issue #170's version-update procedure, updater,
+and tested consumer installation example. It does not perform consumer
+bootstrap PRs or an authenticated post-merge dry-run. Those operational
+follow-up steps remain separate from delivery of the procedure; do not
+report them as complete until maintainers have performed them.
 
 ## Troubleshoot or roll back
 
