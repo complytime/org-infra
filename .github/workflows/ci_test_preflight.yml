@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Test release preflight and dependency permission boundaries without mutations.
 
 name: Test Preflight Token
 
@@ -7,6 +8,14 @@ on:
     paths:
       - ".github/workflows/ci_test_preflight.yml"
       - ".github/workflows/reusable_release_preflight.yml"
+      - ".github/workflows/ci_dependencies.yml"
+      - ".github/workflows/reusable_deps_reviewer.yml"
+      - ".github/workflows/reusable_dependabot_reviewer.yml"
+      - "tests/test_dependencies_workflow.py"
+      - "tests/test_preflight_permissions.py"
+      - "tests/conftest.py"
+      - "Makefile"
+      - "requirements.txt"
       - "tests/test_preflight_token.sh"
       - "tests/test_preflight_check_discovery.sh"
   push:
@@ -15,6 +24,14 @@ on:
     paths:
       - ".github/workflows/ci_test_preflight.yml"
       - ".github/workflows/reusable_release_preflight.yml"
+      - ".github/workflows/ci_dependencies.yml"
+      - ".github/workflows/reusable_deps_reviewer.yml"
+      - ".github/workflows/reusable_dependabot_reviewer.yml"
+      - "tests/test_dependencies_workflow.py"
+      - "tests/test_preflight_permissions.py"
+      - "tests/conftest.py"
+      - "Makefile"
+      - "requirements.txt"
       - "tests/test_preflight_token.sh"
       - "tests/test_preflight_check_discovery.sh"
 
@@ -25,6 +42,7 @@ jobs:
   test-preflight-token:
     name: Test Preflight Token Secret
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,3 +63,11 @@ jobs:
 
       - name: Run preflight check discovery assertions
         run: bash tests/test_preflight_check_discovery.sh
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Run workflow regression tests
+        run: make test

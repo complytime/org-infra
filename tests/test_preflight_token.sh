@@ -68,7 +68,7 @@ else
 	fail "4.2a fallback expression appears $FALLBACK_COUNT times (expected 1)"
 fi
 
-CREATE_TAG_ENV=$(yq '.jobs.preflight.steps[] | select(.name == "Create and push tag") | .env.GH_TOKEN' "$WORKFLOW_PATH")
+CREATE_TAG_ENV=$(yq '.jobs.create_tag.steps[] | select(.name == "Create and push tag") | .env.GH_TOKEN' "$WORKFLOW_PATH")
 
 if echo "$CREATE_TAG_ENV" | grep -q "$FALLBACK_EXPR"; then
 	pass "4.2b fallback expression is in the 'Create and push tag' step"
@@ -80,7 +80,7 @@ fi
 # 4.3 Assert no other step references secrets.tag_push_token (negative test)
 # ---------------------------------------------------------------------------
 
-OTHER_STEPS=$(yq '.jobs.preflight.steps[] | select(.name != "Create and push tag") | .. | select(type == "string")' "$WORKFLOW_PATH" |
+OTHER_STEPS=$(yq '.jobs[].steps[] | select(.name != "Create and push tag") | .. | select(type == "string")' "$WORKFLOW_PATH" |
 	grep -c 'tag_push_token' || true)
 
 if [[ "$OTHER_STEPS" -eq 0 ]]; then

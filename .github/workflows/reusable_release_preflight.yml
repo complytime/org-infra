@@ -12,6 +12,7 @@
 #   4. CI check verification (auto-discovered or explicitly listed)
 #   5. Unreleased commit verification (at least one commit since last tag)
 #   6. Tag creation and push (annotated tag via GitHub API)
+# Validation is read-only; a checkout-free job publishes the validated commit.
 #
 # Outputs:
 #   - tag:         The validated tag string
@@ -68,10 +69,10 @@ on:
     outputs:
       tag:
         description: "Validated tag string"
-        value: ${{ jobs.preflight.outputs.tag }}
+        value: ${{ jobs.create_tag.outputs.tag }}
       tag_created:
         description: "Whether a new tag was created (true/false)"
-        value: ${{ jobs.preflight.outputs.tag_created }}
+        value: ${{ jobs.create_tag.outputs.tag_created }}
     secrets:
       tag_push_token:
         description: >-
@@ -83,6 +84,11 @@ on:
 
 permissions: {}
 
+# Hold the existing repository lock across validation AND publication.
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   preflight:
     name: Release Preflight
@@ -90,16 +96,13 @@ jobs:
     timeout-minutes: 10
 
     permissions:
-      contents: write # Create and push tags
+      contents: read
       checks: read # Query CI check run results
 
-    concurrency:
-      group: release-${{ github.repository }}
-      cancel-in-progress: false
-
     outputs:
-      tag: ${{ steps.set_outputs.outputs.tag }}
-      tag_created: ${{ steps.set_outputs.outputs.tag_created }}
+      tag: ${{ inputs.tag }}
+      head_sha: ${{ steps.check_tag.outputs.head_sha }}
+      tag_exists_at_head: ${{ steps.check_tag.outputs.tag_exists_at_head }}
 
     env:
       RELEASE_TAG: ${{ inputs.tag }}
@@ -390,19 +393,71 @@ jobs:
 
           echo "::notice::Found $COMMIT_COUNT unreleased commit(s) since $LATEST_TAG"
 
+  create_tag:
+    name: Publish Validated Tag
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Only this job can create a tag.
+    outputs:
+      tag: ${{ steps.create_tag.outputs.tag }}
+      tag_created: ${{ steps.create_tag.outputs.tag_created }}
+    steps:
+      # No checkout: do not execute repository code beside a content-write token.
       - name: Create and push tag
         id: create_tag
-        if: steps.check_tag.outputs.tag_exists_at_head != 'true'
         env:
           GH_TOKEN: ${{ secrets.tag_push_token != '' && secrets.tag_push_token || secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          HEAD_SHA: ${{ needs.preflight.outputs.head_sha }}
+          TAG_EXISTS_AT_HEAD: ${{ needs.preflight.outputs.tag_exists_at_head }}
         run: |
-          # Configure git identity for annotated tag
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          set -euo pipefail
+
+          # Fail closed if the handoff is incomplete. The tag regex is the same
+          # superset accepted by validation; allow_prerelease was checked there.
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] ||
+             ! [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+             ! [[ "$TAG_EXISTS_AT_HEAD" == "true" || "$TAG_EXISTS_AT_HEAD" == "false" ]]; then
+            echo "::error::Invalid validated tag handoff"
+            exit 1
+          fi
+
+          # Recheck after the job boundary. A failed lookup is not a missing tag.
+          REFS=$(gh api "repos/${GH_REPO}/git/matching-refs/tags/${RELEASE_TAG}")
+          REF_OBJECT=$(jq -ce --arg ref "refs/tags/${RELEASE_TAG}" '
+            map(select(.ref == $ref)) |
+            if length == 0 then {}
+            elif length == 1 then .[0].object
+            else error("multiple exact tag refs") end
+          ' <<< "$REFS")
+          REF_TYPE=$(jq -r '.type // empty' <<< "$REF_OBJECT")
+          REF_SHA=$(jq -r '.sha // empty' <<< "$REF_OBJECT")
+          while [[ "$REF_TYPE" == "tag" ]]; do
+            REF_OBJECT=$(gh api "repos/${GH_REPO}/git/tags/${REF_SHA}" --jq '.object')
+            REF_TYPE=$(jq -r '.type' <<< "$REF_OBJECT")
+            REF_SHA=$(jq -r '.sha' <<< "$REF_OBJECT")
+          done
+
+          if [[ -n "$REF_TYPE" ]]; then
+            if [[ "$REF_TYPE" != "commit" || "$REF_SHA" != "$HEAD_SHA" ]]; then
+              echo "::error::Tag $RELEASE_TAG conflicts with validated commit $HEAD_SHA"
+              exit 1
+            fi
+            echo "::notice::Re-run — tag already exists at validated commit $HEAD_SHA"
+            echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+            echo "tag_created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$TAG_EXISTS_AT_HEAD" == "true" ]]; then
+            echo "::error::Previously validated tag $RELEASE_TAG disappeared"
+            exit 1
+          fi
 
           # Create annotated tag object via GitHub API
-          HEAD_SHA=$(git rev-parse HEAD)
           TAG_OBJECT_SHA=$(gh api "repos/${GH_REPO}/git/tags" \
             -f tag="$RELEASE_TAG" \
             -f message="$RELEASE_TAG" \
@@ -415,6 +470,11 @@ jobs:
             exit 1
           }
 
+          if ! [[ "$TAG_OBJECT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid annotated tag object returned by GitHub"
+            exit 1
+          fi
+
           # Create ref pointing at the tag object (preserves annotated tag)
           gh api "repos/${GH_REPO}/git/refs" \
             -f ref="refs/tags/${RELEASE_TAG}" \
@@ -423,19 +483,6 @@ jobs:
             exit 1
           }
 
-          echo "::notice::Created and pushed tag $RELEASE_TAG at $HEAD_SHA"
-
-      - name: Set outputs
-        id: set_outputs
-        env:
-          TAG_EXISTS_AT_HEAD: ${{ steps.check_tag.outputs.tag_exists_at_head }}
-        run: |
+          echo "::notice::Created and pushed tag $RELEASE_TAG at validated commit $HEAD_SHA"
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-
-          if [[ "$TAG_EXISTS_AT_HEAD" == "true" ]]; then
-            echo "tag_created=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Re-run — tag already existed at HEAD"
-          else
-            echo "tag_created=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::New tag created"
-          fi
+          echo "tag_created=true" >> "$GITHUB_OUTPUT"

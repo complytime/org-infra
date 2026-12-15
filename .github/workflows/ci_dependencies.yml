@@ -6,6 +6,7 @@ name: Dependencies
 # for safe dependency updates (non-major, 24h+ release age, no vulnerabilities).
 # Org-owned dependencies (same GitHub org) skip the release age gate and
 # get auto-merge enabled for patch/minor updates.
+# Approval and auto-merge use separate jobs so approval cannot write contents.
 # --------------------------------------------------------------------------
 
 on:
@@ -88,8 +89,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [call_deps_reviewer, call_dependabot_reviewer]
     permissions:
-      contents: write # Required for gh pr merge --auto
       pull-requests: write # Required to approve a PR
+    outputs:
+      approval_outcome: ${{ steps.auto_approve.outcome }}
     steps:
       - name: Auto-approve if Confident
         id: auto_approve
@@ -128,7 +130,7 @@ jobs:
             const ageInfo = isOrgOwned === 'true' ? 'skipped (org-owned)' : `${releaseAge}h`;
             const precedentInfo = orgPrecedent === 'true' ? `, precedent=${precedentDetail}` : '';
 
-            github.rest.pulls.createReview({
+            await github.rest.pulls.createReview({
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: context.issue.number,
@@ -137,17 +139,34 @@ jobs:
             });
             console.log(`Dependabot PR approved: risk=${risk}, review=${review}, ownership=${ownership}, release_age=${ageInfo}${precedentInfo}`);
 
+  merge_dependabot_prs:
+    name: Dependabot Auto-merge
+    needs: [approve_dependabot_prs, call_dependabot_reviewer]
+    # The approval outcome carries the unchanged risk, review, and release-age gates.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      needs.approve_dependabot_prs.result == 'success' &&
+      needs.approve_dependabot_prs.outputs.approval_outcome == 'success' &&
+      (needs.call_dependabot_reviewer.outputs.is_org_owned == 'true' ||
+       needs.call_dependabot_reviewer.outputs.org_precedent == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Required for gh pr merge --auto
+      pull-requests: write
+    steps:
       - name: Enable Auto-merge
-        if: >-
-          steps.auto_approve.outcome == 'success' &&
-          (needs.call_dependabot_reviewer.outputs.is_org_owned == 'true' ||
-           needs.call_dependabot_reviewer.outputs.org_precedent == 'true')
         continue-on-error: true
         env:
           GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           echo "Enabling auto-merge for trusted dependency..."
-          gh pr merge "${{ github.event.pull_request.number }}" \
+          gh pr merge "$PR_NUMBER" \
             --auto --squash \
-            --repo "${{ github.repository }}"
+            --repo "$GH_REPO" || {
+              echo "::warning::Auto-merge could not be enabled for PR $PR_NUMBER"
+              exit 1
+            }
           echo "Auto-merge enabled successfully."

@@ -23,7 +23,7 @@ Maintainer
 │  4. CI gates ─── auto-discovered from workflow files │
 │  5. Security scan ─── at least one scan passed      │
 │  6. Unreleased commits ─── prevent empty releases   │
-│  7. Tag creation ─── annotated, pushed to remote    │
+│  7. Separate job ─── tag the validated commit       │
 └──────────────────────┬──────────────────────────────┘
                        │
                        ▼
@@ -80,9 +80,18 @@ The preflight runs automatically as the first phase and performs these checks:
 | CI gates           | Auto-discovers from workflow files      | Fails if checks not passed on HEAD |
 | Security scan      | At least one scan passed on HEAD        | Fails if no scan passed            |
 | Unreleased commits | Counts commits since last tag           | Fails if nothing to release        |
-| Tag creation       | Annotated tag on HEAD, pushed to remote | Skipped on re-runs                 |
+| Tag publication    | Tags the validated commit               | Refuses conflicts or missing tags  |
 
-The preflight accepts an optional `tag_push_token` secret. When provided, the tag is pushed with the elevated token so the tag event can trigger downstream workflows (e.g., a container build on tag push). When omitted, the tag is pushed with `GITHUB_TOKEN`, which does not trigger further workflow runs. See the [adoption guide](https://github.com/complytime/org-infra/blob/main/docs/RELEASE_WORKFLOWS.md#workflow-inputs-reference) for details.
+The preflight accepts an optional `tag_push_token` secret. When provided,
+the tag is pushed with the elevated token so the tag event can trigger
+downstream workflows (e.g., a container build on tag push). When omitted,
+the tag is pushed with `GITHUB_TOKEN`, which does not trigger further
+workflow runs. For details, see
+[https://github.com/complytime/org-infra/blob/main/docs/RELEASE_WORKFLOWS.md#workflow-inputs-reference](https://github.com/complytime/org-infra/blob/main/docs/RELEASE_WORKFLOWS.md#workflow-inputs-reference).
+
+On reruns, publication rechecks the remote tag and returns
+`tag_created=false` without changing an existing tag at the validated
+commit. It fails if the tag conflicts or disappeared after validation.
 
 CI check discovery reads workflow files from the repository checkout. Repos that use non-standard test workflow names can provide an explicit `ci_checks` input override (JSON array of check names) instead of relying on auto-discovery. See the [adoption guide](https://github.com/complytime/org-infra/blob/main/docs/RELEASE_WORKFLOWS.md) for details on the three-file discovery convention.
 
@@ -112,7 +121,13 @@ cosign verify-blob \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 ```
 
-Replace `<org>` with the GitHub organization (e.g., `complytime` or `unbound-force`). The `--signature` and `--certificate` flags match the separate `.sig`/`.pem` files produced by the GoReleaser `signs:` configuration (see [GoReleaser Configuration Standards](RELEASE_WORKFLOWS.md#goreleaser-configuration-standards)). A successful verification confirms the checksums file was produced by a GitHub Actions workflow in the expected organization.
+Replace `<org>` with the GitHub organization (e.g., `complytime` or
+`unbound-force`). The `--signature` and `--certificate` flags match the
+separate `.sig`/`.pem` files produced by the GoReleaser `signs:`
+configuration (see
+[docs/RELEASE_WORKFLOWS.md#goreleaser-configuration-standards](RELEASE_WORKFLOWS.md#goreleaser-configuration-standards)).
+A successful verification confirms the checksums file was produced by a
+GitHub Actions workflow in the expected organization.
 
 ### Verifying Checksums
 
@@ -153,7 +168,10 @@ After a release completes, verify the following:
 
 The preflight creates the tag before GoReleaser runs. If GoReleaser fails (compilation error, network timeout, runner issue), the tag already exists on the remote.
 
-**Recovery:** Re-trigger the workflow with the same tag. The preflight detects the existing tag at HEAD and skips validation steps that are unnecessary on re-run (semver ordering, unreleased commits, tag creation). The build phase runs again from scratch.
+**Recovery:** Re-trigger the workflow with the same tag and release commit.
+Preflight skips unnecessary semver-ordering and unreleased-commit checks,
+then publication verifies the existing tag without recreating it. The
+build phase runs again from scratch.
 
 ```bash
 # Re-trigger with the same tag
@@ -222,6 +240,9 @@ In the consumer release workflow, pass `allow_prerelease: true` to the preflight
 jobs:
   preflight:
     uses: complytime/org-infra/.github/workflows/reusable_release_preflight.yml@v1
+    permissions:
+      contents: write
+      checks: read
     with:
       tag: ${{ inputs.tag }}
       allow_prerelease: true
@@ -258,10 +279,66 @@ GoReleaser automatically detects pre-release tags and marks the GitHub Release a
 | Project maintainer   | Verifies release artifacts   | Repository read access            |
 | Org-infra maintainer | Maintains reusable workflows | Write access to org-infra         |
 
-Release triggering is restricted to project maintainers who have write access to the repository. The workflows require the following GitHub Actions permissions, declared at the job level:
+Release triggering is restricted to project maintainers who have write
+access to the repository. Declare the following grants on calling jobs;
+the reusable workflows restrict their own jobs further:
 
-- **Preflight**: `contents: write` (tag creation), `checks: read` (verify CI)
+- **Preflight caller**: `contents: write`, `checks: read`. These grants
+  authorize the reusable workflow's jobs; callers must retain both.
+- **Preflight validation job**: `contents: read`, `checks: read`.
+- **Preflight tag-publication job**: `contents: write` only. This job does
+  not check out repository code and creates an annotated tag for the exact
+  commit that passed validation. It rechecks existing tags and refuses
+  conflicts or a tag that disappeared after rerun validation.
 - **GoReleaser**: `contents: write` (GitHub Release), `id-token: write` (Sigstore OIDC for keyless signing)
+
+The repository-scoped preflight concurrency lock covers validation and
+tag publication together. Follow the caller-lock collision guidance in
+`docs/RELEASE_WORKFLOWS.md`; callers must not reuse the preflight group.
+The optional `tag_push_token` is available only
+to the publication step; validation always uses the normal read-only token.
+The public `tag` and `tag_created` outputs remain unchanged.
+
+Dependency automation also isolates content writes: approval receives
+`pull-requests: write` only, while a separate auto-merge job receives
+`contents: write` and `pull-requests: write`. The merge job runs only after
+an actual successful approval for an org-owned or precedented dependency.
+The risk, dependency-review, release-age, and branch-protection rules do
+not change.
+
+### Adopting the permission split
+
+After org-infra releases these workflows, sync
+`.github/workflows/ci_dependencies.yml` and update consumers' reusable
+preflight references to the verified release commit. No additional
+inputs, secrets, or caller permissions are required.
+
+Local regression checks run without creating remote tags or releases:
+
+```bash
+.venv/bin/python3 -m pytest tests/test_dependencies_workflow.py tests/test_preflight_permissions.py -v
+bash tests/test_preflight_token.sh
+bash tests/test_preflight_check_discovery.sh
+```
+
+The shell checks require Mike Farah's `yq` v4 and `jq`; the dependency
+tests require Node.js. Confirm real GitHub authorization and a controlled
+release after adoption; mocked local tests do not establish live acceptance.
+
+### Scorecard Token-Permissions limitations
+
+The complyctl alerts reviewed for this change report Scorecard v5.6.0.
+That version recognizes some necessary write permissions by inspecting
+steps such as SARIF upload or GoReleaser, but does not follow these
+reusable-workflow calls. The version reported downstream can differ from
+the engine bundled with org-infra's current Scorecard action pin.
+See the inspected implementation:
+[https://github.com/ossf/scorecard/blob/v5.6.0/checks/raw/permissions.go](https://github.com/ossf/scorecard/blob/v5.6.0/checks/raw/permissions.go).
+
+Splitting jobs narrows token exposure but does not guarantee that the
+alerts disappear. Keep the permissions needed for SARIF uploads,
+tag creation, release publication, and auto-merge; do not disable checks
+or add no-op actions to satisfy scanner heuristics.
 
 ## Extension Points
 
