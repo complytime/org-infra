@@ -245,49 +245,8 @@ jobs:
             "${pkg_array[@]}" > /tmp/crapload-current.json 2>/tmp/gaze-crap-stderr.txt || true
           cat /tmp/gaze-crap-stderr.txt >&2 || true
 
-          # Guard: if gaze produced invalid JSON (e.g. unsupported
-          # flag), fail fast with a clear message instead of silently
-          # cascading to a false "fail" status downstream.
-          if ! jq -e '.summary' /tmp/crapload-current.json >/dev/null 2>&1; then
-            echo "::error::gaze crap produced invalid or empty JSON output."
-            echo "::error::This usually means the installed gaze version" \
-              "does not support a flag used by this workflow (e.g. --baseline)." \
-              "Upgrade gaze or pin gaze-version to a compatible release."
-            exit 1
-          fi
-
-          # Extract outputs from gaze crap JSON.
-          CRAPLOAD=$(jq -r '.summary.crapload // 0' /tmp/crapload-current.json)
-          GAZE_CRAPLOAD=$(jq -r '.summary.gaze_crapload // 0' /tmp/crapload-current.json)
-
-          if [ "$HAS_BASELINE" = "true" ]; then
-            # Validate the type separately: jq's // replaces false,
-            # while jq -e on the value would reject a valid false.
-            if ! jq -e '.comparison.passed | type == "boolean"' /tmp/crapload-current.json >/dev/null 2>&1; then
-              echo "::error::gaze crap baseline comparison must include a boolean comparison.passed."
-              exit 1
-            fi
-            PASSED=$(jq -r '.comparison.passed' /tmp/crapload-current.json)
-            REGRESSIONS=$(jq -r '.comparison.regressions // 0' /tmp/crapload-current.json)
-            IMPROVEMENTS=$(jq -r '.comparison.improvements // 0' /tmp/crapload-current.json)
-            if [ "$PASSED" = "true" ]; then
-              STATUS="pass"
-            else
-              STATUS="fail"
-            fi
-          else
-            REGRESSIONS=0
-            IMPROVEMENTS=0
-            STATUS="pass"
-          fi
-
-          {
-            echo "status=${STATUS}"
-            echo "crapload_count=${CRAPLOAD}"
-            echo "gaze_crapload_count=${GAZE_CRAPLOAD}"
-            echo "regressions_count=${REGRESSIONS}"
-            echo "improvements_count=${IMPROVEMENTS}"
-          } >> "$GITHUB_OUTPUT"
+          bash .workflow-scripts/scripts/compare-crapload.sh \
+            /tmp/crapload-current.json "$HAS_BASELINE"
 
       - name: Generate PR comment
         if: steps.no-changes.outputs.skip != 'true'

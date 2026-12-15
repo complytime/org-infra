@@ -14,6 +14,7 @@ from tests.conftest import GitHubActionsLoader
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_PATH = PROJECT_ROOT / ".github/workflows/reusable_crapload_analysis.yml"
+COMPARISON_SCRIPT = PROJECT_ROOT / "scripts/compare-crapload.sh"
 SUMMARY = {"crapload": 2, "gaze_crapload": 1}
 INVALID_COMPARISONS = [
     {},
@@ -29,6 +30,24 @@ INVALID_COMPARISONS = [
     {"comparison": []},
     {"comparison": "true"},
 ]
+
+
+@pytest.mark.parametrize("has_baseline", ["", "yes", "TRUE"])
+def test_comparison_consumer_rejects_invalid_baseline_presence(
+    tmp_path: Path, has_baseline: str
+) -> None:
+    output_path = tmp_path / "github-output"
+    result = subprocess.run(
+        ["bash", str(COMPARISON_SCRIPT), str(tmp_path / "unused.json"), has_baseline],
+        env={**os.environ, "GITHUB_OUTPUT": str(output_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode != 0
+    assert "Baseline presence must be" in result.stderr
+    assert not output_path.exists()
 
 
 @pytest.fixture
@@ -47,6 +66,7 @@ def _run_step(
     steps = workflow["jobs"]["crapload-analysis"]["steps"]
     step = next(step for step in steps if step["name"] == step_name)
     shell = step["run"].replace("/tmp/", f"{directory}/")
+    shell = shell.replace(".workflow-scripts/scripts/", f"{PROJECT_ROOT}/scripts/")
     return subprocess.run(
         ["bash", "-e", "-o", "pipefail", "-c", shell],
         cwd=directory,

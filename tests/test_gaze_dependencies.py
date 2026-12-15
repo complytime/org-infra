@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/reusable_crapload_analysis.yml"
 HELPER = ROOT / "scripts/gaze-dependency.py"
 SMOKE = ROOT / "scripts/smoke-gaze.sh"
+COMPARISON = ROOT / "scripts/compare-crapload.sh"
+COMMENT = ROOT / "scripts/generate-crapload-comment.sh"
 CI = ROOT / ".github/workflows/ci_test_workflow_dependencies.yml"
 DOC = ROOT / "docs/WORKFLOW_DEPENDENCIES.md"
 
@@ -102,7 +105,17 @@ def test_cli_reports_failure_without_partial_output(
 def test_ci_covers_the_production_pin_and_uses_no_secrets_or_write_token() -> None:
     workflow = yaml.load(CI.read_text(), Loader=GitHubActionsLoader)
     for event in ("pull_request", "push"):
-        for file in (WORKFLOW, HELPER, SMOKE, Path(__file__), DOC, ROOT / "gaze-releases.json"):
+        for file in (
+            WORKFLOW,
+            HELPER,
+            SMOKE,
+            COMPARISON,
+            COMMENT,
+            ROOT / "tests/test_crapload_comparison.py",
+            Path(__file__),
+            DOC,
+            ROOT / "gaze-releases.json",
+        ):
             assert str(file.relative_to(ROOT)) in workflow["on"][event]["paths"]
     job = workflow["jobs"]["gaze-compatibility"]
     assert job["needs"] == "configuration"
@@ -138,8 +151,34 @@ def executable(path: Path, content: str) -> None:
         ({}, True),
         ({"REPORT": "{}"}, False),
         ({"BASELINE": '{"summary":{},"scores":[]}'}, False),
-        ({"COMPARISON": '{"comparison":{"passed":false}}'}, False),
-        ({"REGRESSION": '{"comparison":{"passed":true}}'}, False),
+        ({"COMPARISON": '{"summary":{},"comparison":{"passed":false}}'}, False),
+        ({"REGRESSION": '{"summary":{},"comparison":{"passed":true}}'}, False),
+        ({"COMPARISON": '{"comparison":{"passed":true}}'}, False),
+        ({"REGRESSION": '{"comparison":{"passed":false}}'}, False),
+        (
+            {
+                "COMPARISON": json.dumps(
+                    {"summary": {"avg_complexity": "invalid"}, "comparison": {"passed": True}}
+                )
+            },
+            False,
+        ),
+        (
+            {
+                "REGRESSION": json.dumps(
+                    {"summary": {"avg_complexity": "invalid"}, "comparison": {"passed": False}}
+                )
+            },
+            False,
+        ),
+        (
+            {
+                "BASELINE": json.dumps(
+                    {"summary": {"avg_complexity": "invalid"}, "scores": [{"crap": 1}]}
+                )
+            },
+            False,
+        ),
         ({"REGRESSION_STATUS": "0"}, False),
         ({"REGRESSION_STATUS": "2"}, False),
         ({"INSTALL_STATUS": "1"}, False),
@@ -191,8 +230,8 @@ esac
         "INSTALL_LOG": str(install_log),
         "REPORT": '{"crap":{"summary":{}}}',
         "BASELINE": '{"summary":{},"scores":[{"crap":1,"gaze_crap":1}]}',
-        "COMPARISON": '{"comparison":{"passed":true}}',
-        "REGRESSION": '{"comparison":{"passed":false}}',
+        "COMPARISON": '{"summary":{},"scores":[],"comparison":{"passed":true}}',
+        "REGRESSION": '{"summary":{},"scores":[],"comparison":{"passed":false}}',
         "REGRESSION_STATUS": "1",
         **overrides,
     }
@@ -205,6 +244,8 @@ esac
         timeout=10,
     )
     assert (result.returncode == 0) is success, result.stdout + result.stderr
+    if success:
+        assert "production outputs and comments passed" in result.stdout
     assert install_log.read_text().strip().endswith("/cmd/gaze@v1.2.3")
     assert list(tmp_path.glob("gaze-smoke.*")) == []
 
@@ -217,15 +258,23 @@ def test_smoke_rejects_invalid_release_before_installation(tmp_path: Path) -> No
     assert "stable release tag" in result.stderr
 
 
-def test_documented_makefile_isolates_versions_and_ignores_path_gaze(tmp_path: Path) -> None:
+@pytest.mark.parametrize("path_gaze", [False, True])
+def test_documented_makefile_isolates_versions_and_ignores_path_gaze(
+    tmp_path: Path, path_gaze: bool, helper: ModuleType
+) -> None:
     """Execute the actual adoption example, including its command-line override."""
     snippet = re.search(r"```makefile\n(.*?)```", DOC.read_text(), re.DOTALL)
     assert snippet is not None
     (tmp_path / "Makefile").write_text(snippet.group(1))
     binary_dir = tmp_path / "bin"
     binary_dir.mkdir()
+    for name in ("make", "bash", "mkdir", "chmod"):
+        path = shutil.which(name)
+        assert path is not None
+        (binary_dir / name).symlink_to(path)
     install_log = tmp_path / "installs"
-    executable(binary_dir / "gaze", "#!/bin/sh\nexit 99\n")
+    if path_gaze:
+        executable(binary_dir / "gaze", "#!/bin/sh\nexit 99\n")
     executable(
         binary_dir / "go",
         """#!/usr/bin/env bash
@@ -237,12 +286,17 @@ chmod +x "$GOBIN/gaze"
     )
     environment = {
         **os.environ,
-        "PATH": f"{binary_dir}{os.pathsep}{os.environ['PATH']}",
+        "PATH": str(binary_dir),
         "INSTALL_LOG": str(install_log),
     }
-    for version in ("v1.2.3", "v1.2.3", "v1.4.5"):
+    assert (shutil.which("gaze", path=environment["PATH"]) is not None) is path_gaze
+    production_version = helper.extract_version(WORKFLOW.read_text())
+    for override in (None, production_version, "v1.2.3", "v1.2.3", "v1.4.5"):
+        arguments = ["make", "--no-print-directory", "-s", "gaze-version"]
+        if override is not None:
+            arguments.append(f"GAZE_VERSION={override}")
         result = subprocess.run(
-            ["make", "--no-print-directory", "-s", "gaze-version", f"GAZE_VERSION={version}"],
+            arguments,
             cwd=tmp_path,
             env=environment,
             capture_output=True,
@@ -250,7 +304,7 @@ chmod +x "$GOBIN/gaze"
             check=True,
             timeout=10,
         )
-        assert result.stdout.strip() == version
-    assert len(install_log.read_text().splitlines()) == 2
+        assert result.stdout.strip() == (override or production_version)
+    assert len(install_log.read_text().splitlines()) == 3
     assert (tmp_path / ".tools/gaze/v1.2.3/gaze").is_file()
     assert (tmp_path / ".tools/gaze/v1.4.5/gaze").is_file()

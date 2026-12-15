@@ -214,6 +214,9 @@ directory if its binary has been manually replaced or corrupted.
    and scoring changes. In org-infra, require **Build and smoke-test Gaze**.
    It installs the actual production pin into a temporary GOBIN and exercises
    `report`, `crap`, and passing/failing baseline comparisons on a fixture.
+   The smoke check also runs production JSON-to-output handling and comment
+   generation for no-baseline, passing-baseline, and failing-baseline results.
+   Missing comparison summaries and invalid numeric summary fields must fail.
    Run the same check locally with `make test-gaze`; it requires Go, jq,
    network/module-cache access, and the existing Python environment.
 2. In a consumer PR, run that repository's normal tests and CRAP analysis.
@@ -233,9 +236,11 @@ directory if its binary has been manually replaced or corrupted.
    for a module-major migration, its install path. Rerun compatibility checks.
    Keep affected consumer CI overrides aligned until their rollback merges.
 
-This org-infra change provides the updater and validation, not consumer
-bootstrap PRs or evidence of an authenticated post-merge dry-run. Keep
-issue #170's rollout status explicit until those adoption checks are complete.
+This org-infra change delivers issue #170's version-update procedure, updater,
+and tested consumer installation example. It does not perform consumer
+bootstrap PRs or an authenticated post-merge dry-run. Those operational
+follow-up steps remain separate from delivery of the procedure; do not
+report them as complete until maintainers have performed them.
 
 ## Troubleshoot or roll back
 
