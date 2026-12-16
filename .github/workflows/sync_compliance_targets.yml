@@ -67,7 +67,7 @@ jobs:
             --complytime .complytime/complytime.yaml \
             --org complytime \
             --output /tmp/complytime-updated.yaml \
-            --exclude ".github,complyscribe"
+            --exclude ".github,complyscribe,complytime-collector-components"
           exit_code=$?
           echo "exit_code=${exit_code}" >> "$GITHUB_OUTPUT"
 
