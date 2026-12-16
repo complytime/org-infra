@@ -2,6 +2,7 @@
   "org": "complytime",
   "exclude_repos": [
     "complytime",
+    "complytime-collector-components",
     "roadmap"
   ],
   "preserve_local_only_labels": [

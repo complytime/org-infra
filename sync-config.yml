@@ -10,6 +10,7 @@ exclude_repos:
   - nunya # Internal tooling (Jira migration)
   - roadmap # Internal tooling (roadmap scripts)
   - complyscribe # Archived
+  - complytime-collector-components # Retired
 
 # Files and workflows to synchronize
 # Each entry specifies:
@@ -45,7 +46,6 @@ files_to_sync:
         repos:
           complyctl: "true"
           complytime-providers: "true"
-          complytime-collector-components: "true"
       trivy_ignorefile:
         default: "''"
 
@@ -61,7 +61,6 @@ files_to_sync:
       - complyctl
       - complypack
       - complytime
-      - complytime-collector-components
       - complytime-demos
       - complytime-policies
       - complytime-providers
@@ -80,7 +79,6 @@ files_to_sync:
       - complyctl
       - complypack
       - complytime
-      - complytime-collector-components
       - complytime-demos
       - complytime-policies
       - complytime-providers
@@ -111,7 +109,6 @@ files_to_sync:
       - complyctl
       - complypack
       - complytime
-      - complytime-collector-components
       - complytime-demos
       - complytime-policies
       - complytime-providers
@@ -128,7 +125,6 @@ files_to_sync:
       - complyctl
       - complypack
       - complytime
-      - complytime-collector-components
       - complytime-demos
       - complytime-policies
       - complytime-providers
@@ -138,13 +134,9 @@ files_to_sync:
   # Configuration Files
   - source: .mega-linter.yml
     destination: .mega-linter.yml
-    exclude_repos:
-      - complytime-collector-components
 
   - source: lychee.toml
     destination: lychee.toml
-    exclude_repos:
-      - complytime-collector-components
 
   - source: .yamllint.yml
     destination: .yamllint.yml
@@ -168,7 +160,6 @@ files_to_sync:
       - complyctl
       - complypack
       - complytime
-      - complytime-collector-components
       - complytime-policies
       - complytime-providers
       - community
@@ -279,17 +270,6 @@ dependabot:
       - package-ecosystem: "gomod"
         directories:
           - "/"
-        schedule:
-          interval: "weekly"
-        open-pull-requests-limit: 10
-        commit-message:
-          prefix: "chore"
-          include: "scope"
-
-    complytime-collector-components:
-      - package-ecosystem: "gomod"
-        directories:
-          - "/proofwatch"
         schedule:
           interval: "weekly"
         open-pull-requests-limit: 10

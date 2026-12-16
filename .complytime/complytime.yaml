@@ -5,12 +5,6 @@ complypacks:
   - url: quay.io/complytime/complypack-ampel-branch-protection:latest
     id: ampel-bp-pack
 targets:
-  - id: complytime-collector-components
-    policies:
-      - ampel-bp
-    variables:
-      url: https://github.com/complytime/complytime-collector-components
-      specs: builtin:github/branch-rules.yaml
   - id: complytime-community
     policies:
       - ampel-bp
