@@ -1,0 +1,451 @@
+# Ampel Security Hygiene
+
+This document tracks the evidence and release readiness of the proposed
+security-hygiene policies. Use it to distinguish candidate policy identities from
+validated, consumable checks. No security-hygiene policy or new registry artifact
+has been released by this change.
+
+## Implementation checkpoint
+
+The candidate inventory, synthetic behavioral tests, host/provider integration
+POC, policy inventory checks, canonical assembly, and release-gated publication
+chain are implemented. Native hygiene policies remain blocked. No new
+platform/version/offering combination has passed the required release gate.
+
+The production workflow,
+[.github/workflows/reusable_compliance.yml](../.github/workflows/reusable_compliance.yml),
+pins complyctl `v1.2.0` and complytime-providers `v0.3.0`. Source inspection of
+the pinned provider confirms a release-readiness dependency: `ToScanResponse`
+synthesizes a `Passed` step with message `all checks passed` for a required ID
+without a finding in a non-error repository result. `scannedRepos` includes
+every result whose status is not `error`. Consequently, successful execution,
+a predicate guard, or an absent finding cannot establish evidence coverage.
+
+The local characterization now reproduces this behavior with a real Ampel
+attestation and the pinned provider's `ParseAmpelOutput` and `ToScanResponse`.
+`synthetic-hygiene-probe` has a passing finding; the separately required
+`synthetic-missing-evidence` has none, yet receives a passing step and an evidence
+reference to the same attestation. The test imports the released provider, not a
+Python reimplementation of its mapping.
+
+The integration POC additionally calls the released host resolver, provider
+`Generate`/`Scan`, and host Gemara evaluation-log writer. It uses schema-valid
+synthetic catalogs/plans, a test-local assembled union, real Ampel evaluation,
+and mocked collection. It does not invoke the CLI/plugin transport, OCI retrieval,
+or a live platform. The generated documents were checked with `cue vet` against
+Gemara `v1.2.0` definitions `#ControlCatalog` and `#Policy`.
+
+The same characterization checks both synthetic target platforms and real
+Ampel pass/fail/skip attestations. A finding maps to SDK `Passed`, `Failed`, or
+`Skipped` respectively. A genuine wrong-predicate skip is preserved for the
+probe's own requirement; the separate requirement with no finding still receives
+the synthetic pass. Do not conflate that missing-finding fallback with every
+predicate skip.
+
+| Integration case, both synthetic platforms | Observed released host/provider outcome |
+| --- | --- |
+| Complete evidence | Both requirements pass with file/digest evidence references |
+| Write-enabled or missing read-only field | Failed evaluation log |
+| One required predicate absent; another passes | Required check is `Not Applicable`; overall log is `Passed` |
+| Opposite-platform predicate required | Check remains `Not Applicable`, not a platform violation |
+| Deliberately remove one finding from the real evaluator result | Required ID gets `all checks passed` and an evidence reference; overall log is `Passed` |
+
+The last case is **fault injection**, not evidence that Ampel naturally omits a
+finding. `Generate` retains matched policy IDs only; the POC supplies both matching
+IDs. `Scan` separately treats an all-skipped result as an operational error.
+Neither that protection nor a mixed pass/skip aggregate proves required coverage.
+Passing characterization tests record these limitations; they do not satisfy the
+native release gate.
+
+## Run the local checks
+
+Run the lightweight suite and the separate real-evaluator gate:
+
+```bash
+make test
+make install-ampel
+PATH="$PWD/.venv/bin:$PATH" make test-ampel
+```
+
+The focused target requires `ampel` in `PATH` at the single version pinned by
+`AMPEL_VERSION` in `Makefile`. It fails rather than skips for a missing or
+mismatched binary. The provider characterization also requires Go compatible with
+the pinned provider and module-cache/network access. It reads the production
+provider release pin from
+[.github/workflows/reusable_compliance.yml](../.github/workflows/reusable_compliance.yml);
+it does not modify that workflow, the provider source, or audit credentials.
+
+`make test` deselects the `ampel` marker so existing lightweight CI jobs do not
+implicitly acquire evaluator or Go-toolchain requirements. It still runs contract
+validation, harness error-path tests, policy lint tests, and assembly tests.
+Release validation must run **both** targets; the lightweight suite alone is not
+the real-evaluator gate.
+
+The fixtures in
+[tests/fixtures/ampel-security-hygiene/evidence-contracts.yaml](../tests/fixtures/ampel-security-hygiene/evidence-contracts.yaml)
+are explicitly synthetic. Their `example.invalid` predicate is a harness probe,
+not a built-in Snappy contract. The probe rejects denied/redacted/stale/truncated/
+missing quality labels, checks read-only values, and distinguishes a wrong
+predicate from an empty complete inventory. Unknown and confirmed-never-used
+usage states are recorded separately. Additional test-only CEL probes evaluate
+90-/30-day boundaries, never-used grace, malformed/future timestamps, unknown
+usage, and expiration against the recorded UTC instant. These proposals are not
+native issuer contracts. Freshness labels do not prove a collector enforces freshness.
+
+## Candidate inventory and control mappings
+
+Every candidate uses framework `repository-security-hygiene`. The class and
+control columns define proposed domain mappings, not external framework
+certifications. Policy IDs are reserved for direct Gemara requirement-ID matching;
+an ID in this table does not imply that a corresponding JSON file exists.
+
+| Policy ID | Class | Control | Candidate scope | Readiness and dependency |
+| --- | --- | --- | --- | --- |
+| `require-token-max-age` | `credential-lifecycle` | `token-max-age` | Active long-lived tokens on GitHub and GitLab | Blocked: authoritative issuance contract by token class, evaluation-time injection, and provider coverage gate |
+| `restrict-inactive-tokens` | `credential-lifecycle` | `token-inactivity` | Active long-lived tokens on GitHub and GitLab | Blocked: authoritative last-use and never-used semantics, time injection, and provider coverage gate |
+| `require-token-expiration` | `credential-lifecycle` | `token-expiration` | Active long-lived tokens on GitHub and GitLab | Blocked: issuer-specific expiry semantics and provider coverage gate |
+| `require-read-only-deploy-keys` | `credential-access` | `deploy-key-read-only` | Enabled repository/project deploy keys on both platforms | Blocked: verified native predicates, complete inventory contract, and provider coverage gate |
+| `require-deploy-key-max-age` | `credential-lifecycle` | `deploy-key-max-age` | Enabled repository/project deploy keys on both platforms | Blocked: authoritative registration timestamp, time injection, and provider coverage gate |
+| `restrict-inactive-deploy-keys` | `credential-lifecycle` | `deploy-key-inactivity` | Enabled repository/project deploy keys on both platforms | Blocked: authoritative last-use contract, time injection, and provider coverage gate |
+| `require-member-mfa-github` | `member-authentication` | `member-mfa` | All humans with granted GitHub repository access | Blocked: complete direct/inherited/external access correlation, authorized MFA visibility, and provider coverage gate |
+| `require-member-mfa-gitlab` | `member-authentication` | `member-mfa` | All humans with granted GitLab project access | Blocked: project-direct/inherited/invited-group access correlation, authorized MFA visibility, and provider coverage gate |
+| `restrict-workflow-token-permissions-github` | `pipeline-security` | `pipeline-token-access` | Effective GitHub workflow and job token permissions | Blocked: approved permissions baseline, scanner evidence including overrides, and provider coverage gate |
+| `restrict-ci-job-token-access-gitlab` | `pipeline-security` | `pipeline-token-access` | Effective GitLab CI job-token authorization | Blocked: approved access baseline, effective scope/allowlist evidence, and provider coverage gate |
+
+## Platform and offering readiness
+
+The shared credential and deploy-key IDs above each have separate GitHub and
+GitLab readiness obligations. Shared identity never implies equal API coverage.
+
+| Platform/offering | Version/API support | Candidate coverage | Status |
+| --- | --- | --- | --- |
+| GitHub.com | No API evidence contract tested yet | Shared credential/deploy-key checks and GitHub-suffixed checks | Blocked; no production support claim |
+| GitHub Enterprise Server | No server version tested yet | Same candidate objectives; endpoint/field availability requires version verification | Blocked; GitHub.com behavior must not be assumed |
+| GitLab.com | No API evidence contract tested yet | Shared credential/deploy-key checks and GitLab-suffixed checks | Blocked; no production support claim |
+| GitLab Self-Managed/Dedicated | No version/tier tested yet | Same candidate objectives; field and permission availability requires verification | Blocked; GitLab.com behavior must not be assumed |
+
+No live audit permissions have been tested. Ordinary repository CI tokens are not
+assumed sufficient. Platform-specific permission statements require versioned
+sources and fixture-backed collection contracts before support is advertised.
+
+### Versioned API research, not tested audit credentials
+
+The sources below bound future collector work. They do not certify any hosted
+deployment or token, and they do not establish pagination or collection completeness.
+
+| Versioned source | Verified boundary and remaining dependency |
+| --- | --- |
+| [https://docs.github.com/en/enterprise-server@3.16/rest/orgs/members](https://docs.github.com/en/enterprise-server@3.16/rest/orgs/members) | The `2fa_disabled` member filter requires an organization owner. An authenticated organization member can see concealed and public membership; fine-grained enumeration requires organization Members read permission. Organization membership is not complete repository access. |
+| [https://docs.github.com/en/enterprise-server@3.16/rest/orgs/outside-collaborators](https://docs.github.com/en/enterprise-server@3.16/rest/orgs/outside-collaborators) | Outside-collaborator inventory is separate; the 2FA-disabled filter requires owner authorization. Correlate it with actual repository grants, inherited/team access, and all pages. |
+| [https://docs.github.com/en/enterprise-server@3.16/rest/deploy-keys/deploy-keys](https://docs.github.com/en/enterprise-server@3.16/rest/deploy-keys/deploy-keys) | Repository deploy-key responses expose `read_only` and `created_at`; listing with a fine-grained token requires repository Administration read permission. Neither field proves private-key creation or last use. |
+| [https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/project_members.md](https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/project_members.md) | `/members/all` includes visible inherited/invited access; `/members` alone does not. Invited private-group visibility has requester and version constraints. This membership response is not an MFA enrollment contract. |
+| [https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/group_members.md](https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/group_members.md) | Group ownership controls some SSO/enterprise attributes; it does not establish that every project member's MFA enrollment is returned. Parent-group membership misses project-direct grants. |
+| [https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/users.md](https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/users.md) | Administrator user APIs expose `two_factor_enabled` and the `two_factor` filter. Do not infer equivalent group-owner visibility from these admin responses or assume instance administration is available on GitLab.com. |
+| [https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/deploy_keys.md](https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/deploy_keys.md) | Project key responses show `can_push`, `created_at`, and `expires_at`. Verify endpoint authorization, enabled-project association, complete pagination, and last-use availability before release. |
+| [https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/project_access_tokens.md](https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/project_access_tokens.md) | Project-token examples expose issuance, nullable last-use, active/revoked state, and date-only expiry. They do not define all other token classes or prove that null means never used. |
+
+Cached Snappy `v0.2.6` GitHub MFA examples are insufficient: GraphQL requests
+`membersWithRole(first: 100)` and REST requests organization members filtered by
+`2fa_disabled&per_page=100`. Neither alone proves all-page repository access
+coverage. Group-owner MFA visibility and live authorization tests remain explicit
+prerequisites, not tested claims.
+
+## Required evidence contracts
+
+Each released combination must identify its native predicate type, collector
+version, platform/offering/API version, target scope, required privileges, field
+semantics, collection timestamp, completeness proof, and behavioral fixture IDs.
+Native predicate URLs remain unassigned until the corresponding collector
+contract is verified; inventing a URL does not create collection support.
+
+- **Token lifecycle:** retain issuer-authoritative issuance, last-use, expiration,
+  and active/revoked state for the documented token class. GitHub access-grant
+  time is not issuance time. Secret-storage `updated_at` is not rotation evidence.
+- **Deploy-key access:** verify GitHub `read_only` and GitLab `can_push` against
+  versioned native contracts. Include only enabled keys with established target
+  scope. Missing fields do not mean read-only.
+- **Deploy-key lifecycle:** distinguish registration age from private-key
+  generation or custody. Do not infer last use from key registration.
+- **Member MFA:** cover all granted human access, including direct, inherited,
+  team/group, and outside/invited access. Record authoritative bot/application
+  classifications; a human-operated service account is not exempt by name.
+  Enforcement, enrollment grace, and SSO configuration are not MFA enrollment.
+- **Pipeline authorization:** compare effective access to an approved baseline.
+  Repository defaults alone cannot establish workflow/job least privilege;
+  enabling a GitLab allowlist does not establish that its entries are approved.
+
+Collection must distinguish complete-empty inventories from denied, redacted,
+truncated, missing, stale, and malformed evidence. Freshness limits and
+completeness signals need explicit verified contracts; none is assumed here.
+Wrong-platform evidence neither proves compliance nor creates a violation for
+the other platform.
+
+Time-based fixtures must record an explicit UTC evaluation instant. The proposed
+baseline is at most 90 elapsed days for age and at most 30 elapsed days for
+inactivity; equality passes. Apply the 30-day provisioning grace only to
+authoritatively confirmed never-used credentials with known issuance time.
+Unknown/null last use is not confirmed never-used. Reject future issuance/use,
+malformed timestamps, and inconsistent active/expired states. Date-only expiry
+requires issuer-defined boundary semantics. Production evaluation-time injection
+has not yet been verified.
+
+Evidence must exclude token values, private keys, and other usable secrets.
+Member and credential findings are sensitive; use synthetic identities in
+fixtures and public examples.
+
+## Member and pipeline candidate outcomes
+
+Tasks 4.1–4.4 take their explicit **document-the-blocker** path; no corresponding
+JSON policy is created. These are separate prerequisites, not a request to add
+collectors, scanners, or provider features inside this repository:
+
+| Candidate | Required follow-up before policy authoring/release |
+| --- | --- |
+| `require-member-mfa-github` | Establish complete direct, team/inherited, and outside-collaborator access correlation plus authorized enrollment visibility. Then verify missing/hidden MFA and partial inventories cannot become compliance. |
+| `require-member-mfa-gitlab` | Establish complete project-direct, inherited, and invited-group access correlation plus authorized enrollment visibility for each offering/version. Parent-group membership alone is not complete project coverage. |
+| `restrict-workflow-token-permissions-github` | Establish evidence from an existing scanner covering effective workflow/job overrides and an approved permission baseline through supported inputs. Repository default permissions alone are insufficient. |
+| `restrict-ci-job-token-access-gitlab` | Establish effective authorization scope, approved project/group allowlist entries, and the supported baseline input contract. A configured allowlist alone does not prove approved access. |
+
+For both MFA candidates, explicit application/bot classification can justify an
+exclusion; a human-operated service account remains in scope. Anonymous public
+readers are excluded because they have no granted account access. Enrollment
+remains distinct from group enforcement, grace periods, or SSO/IdP configuration.
+No live MFA queries or member identities enter these fixtures.
+
+## Release boundary and next action
+
+All candidates remain excluded from release until their native evidence and
+provider-visible negative tests pass. Existing branch-protection content remains
+unchanged. No collector/provider implementation changes, compliance workflow
+changes, registry mutations, or downstream rollout were performed.
+
+The credential candidates take the design's documented-blocker path: no native
+JSON policy is created. Task 3.4's unconditional deploy-key policy deliverable
+remains incomplete rather than treating its synthetic field probe as a release.
+Complete native contracts and a separately scoped provider coverage fix before
+enabling hygiene/consolidated releases. Do not substitute an empty hygiene
+artifact or weaken the missing-evidence gate.
+
+Follow-up dependencies are separate:
+
+- **Collection:** establish per-token-class timestamps, last-use/null semantics,
+  full deploy-key inventories, and complete granted-access/MFA correlation with
+  versioned authorization and pagination tests.
+- **Provider/host coverage:** require evidence for every applicable requirement,
+  reject missing findings, and distinguish a genuine platform skip from a missing
+  required predicate in the final evaluation.
+- **Time/baselines:** demonstrate production evaluation-time injection and
+  issuer-specific expiry boundaries. Fixture time is carried in synthetic
+  evidence, not inferred to be a supported provider parameter.
+- **Adoption/release:** publish only after those gates pass, then validate Gemara
+  adoption and sensitive output handling in separate changes.
+
+Credential-age remediation must provision a replacement, migrate consumers,
+validate the replacement, and revoke the old credential. Inactivity remediation
+must first review dependencies, then revoke unnecessary access; it is not blind
+rotation. Neither guidance establishes completed revocation or exposure detection.
+
+## Assemble standalone and consolidated content
+
+The helper defines the authoritative pack-to-source and artifact identity mapping:
+
+```text
+compliance/ampel/
+|-- branch-protection/*.json --> branch-protection pack (existing)
+|             |
+|             +-------------> repository-security pack (proposed union)
+|             |
+`-- security-hygiene/*.json -> security-hygiene pack (proposed)
+    (no released policies at this checkpoint)
+```
+
+| Selection | Complypack ID | Proposed/existing image on GHCR and Quay |
+| --- | --- | --- |
+| `branch-protection` | `io.complytime.ampel-branch-protection` | `complytime/complypack-ampel-branch-protection` (existing identity) |
+| `security-hygiene` | `io.complytime.ampel-security-hygiene` | `complytime/complypack-ampel-security-hygiene` (proposed) |
+| `repository-security` | `io.complytime.ampel-repository-security` | `complytime/complypack-ampel-repository-security` (proposed) |
+
+All selections identify evaluator `ampel`. Inspect machine-readable metadata
+without staging or registry access:
+
+```bash
+python3 scripts/assemble-ampel-complypack.py --pack branch-protection --metadata
+python3 scripts/assemble-ampel-complypack.py --pack security-hygiene --metadata
+python3 scripts/assemble-ampel-complypack.py --pack repository-security --metadata
+```
+
+Assemble the existing domain into a new directory whose parent already exists:
+
+```bash
+staging_parent=$(mktemp -d)
+python3 scripts/assemble-ampel-complypack.py \
+  --pack branch-protection --output "$staging_parent/content"
+```
+
+The output JSON includes `content_path`, the policy file inventory, and the
+artifact metadata. Domain subdirectories preserve equal basenames without
+overwriting. Assembly validates every selected domain before writing output,
+rejects duplicate policy IDs, copies exact source bytes, and refuses existing,
+symlinked, or canonical-source output paths. Supporting documents, test fixtures,
+and collector specs outside canonical policy JSON files are not included.
+
+Hygiene and consolidated assembly currently fail because no released hygiene
+domain exists. This is deliberate: neither an empty hygiene pack nor a
+branch-protection-only artifact under the consolidated identity is acceptable.
+Assembly tests use isolated synthetic domains to verify all three selections;
+those test policies never enter production staging.
+
+## Publication interface and release gates
+
+The generic publisher retains `content_path` when `ampel_pack` is empty.
+Selecting `ampel_pack` resolves canonical metadata after checkout, rejects image/
+complypack/evaluator identity mismatches, assembles into fresh staging, and uses
+that same path for packing and SBOM generation. Content validation and real Ampel
+tests precede registry login/push. `--skip-validation` in the opaque packing CLI
+does not bypass these tests.
+
+The caller's manual `ampel_pack` choices are `branch-protection` (default),
+`security-hygiene`, `repository-security`, or `all`. Main pushes select the
+changed standalone domain and its union; shared assembly/test/publication changes
+select all. Each entry uses an isolated reusable publish/sign/promote chain with
+pack-specific concurrency and its own image/digest outputs.
+
+`RELEASE_READY_PACKS` in
+[scripts/assemble-ampel-complypack.py](../scripts/assemble-ampel-complypack.py)
+currently permits **only the existing branch-protection pack**. The orchestration
+emits a blocked warning/summary and skips registry jobs for both new identities.
+Calling the generic publisher with either blocked selection fails before registry
+access. Adding JSON files alone cannot enable their release.
+
+```text
+Affected domains / explicit manual selection
+                  |
+          Per-pack readiness check
+          |                      |
+       blocked                 existing ready identity
+   warning; no artifact         |
+                     identity check + canonical staging
+                                |
+                     policy/assembly/behavior tests
+                                |
+                     fresh GHCR build + provenance/SBOM
+                                |
+                          sign + verify
+                                |
+                explicit Quay promotion, immutable version
+```
+
+Quay promotion still requires manual `promote_quay`, a versioned destination tag,
+successful signing/verification, and a destination that does not already exist.
+It rebuilds on GHCR first, including forced attestations, then promotes that
+fresh build; it does not promote a previous push-to-main artifact. Existing
+branch-protection identities remain unchanged. No publication workflow was
+dispatched and no registry artifact was published by this implementation.
+
+## Consumption follow-up
+
+Use
+[.github/workflows/ci_compliance.yml](../.github/workflows/ci_compliance.yml)
+and
+[.github/workflows/reusable_compliance.yml](../.github/workflows/reusable_compliance.yml)
+as the baseline for a separate consumption change. Neither workflow nor
+`.complytime/complytime.yaml` changes in this implementation checkpoint.
+
+That follow-up must establish organization/group inventory reuse across
+repositories, complete access correlation, audit authentication, and explicit API
+host configuration for self-managed installations. A platform hint is not proof
+of API-host routing. Verify one-repository/branch/spec evaluation and
+same-evaluator pack-resolution behavior before assuming evidence joins or merging
+multiple packs. Pin adopted policy/pack releases and the host/provider versions.
+
+Keep member and credential evidence in restricted storage with explicit retention
+and access controls. Public summaries should contain aggregate counts and
+restricted evidence references, not names of members lacking MFA. The current
+public step-summary behavior needs separate review before using sensitive
+hygiene evidence.
+
+## Adoption previews
+
+The following **partial configuration fragments are not runnable deployments**.
+Both new registry artifacts and the corresponding Gemara policy entry points are
+proposed, and the `v1.0.0` tags are illustrative, not published releases. Complete
+adoption also requires verified native collection specs, complete target
+inventories, appropriately scoped audit authentication, provider coverage
+enforcement, and host/schema validation.
+
+For a future standalone hygiene adoption, select one policy and one complete
+Ampel pack:
+
+```yaml
+policies:
+  - id: security-hygiene
+    url: quay.io/complytime/policies-repository-security-hygiene:v1.0.0
+complypacks:
+  - id: ampel-security-hygiene
+    url: quay.io/complytime/complypack-ampel-security-hygiene:v1.0.0
+```
+
+For future consolidated adoption, select the combined policy and its complete
+union pack instead of assuming multiple same-evaluator packs merge:
+
+```yaml
+policies:
+  - id: repository-security
+    url: quay.io/complytime/policies-repository-security:v1.0.0
+complypacks:
+  - id: ampel-repository-security
+    url: quay.io/complytime/complypack-ampel-repository-security:v1.0.0
+```
+
+Both fragments deliberately omit targets and collection specifications. They do
+not alter `.complytime/complytime.yaml`. The fuller proposed examples remain in
+[openspec/changes/ampel-security-hygiene/examples.md](../openspec/changes/ampel-security-hygiene/examples.md);
+they must be reconciled with actual released policy IDs before adoption.
+
+### Catalog, requirement, and assessment-plan preview
+
+These diagrams show future Gemara adoption, not released hygiene content.
+The shared and suffixed identities match the candidate inventory above.
+Only the branch-protection granular policies currently exist.
+
+```text
+Catalog: repo-branch-protection (existing objectives)
+  pull-request-enforcement
+    requirement: require-pull-request
+      assessment plan -> Ampel policy: require-pull-request
+
+Catalog: repository-security-hygiene (proposed)
+  deploy-key-read-only
+    requirement: require-read-only-deploy-keys (shared GitHub/GitLab)
+      assessment plan -> same Ampel policy ID
+  member-mfa
+    requirement: require-member-mfa-github
+      assess-member-mfa-github -> same Ampel policy ID
+    requirement: require-member-mfa-gitlab
+      assess-member-mfa-gitlab -> same Ampel policy ID
+```
+
+```text
+Gemara policy entry point     Catalogs/plans                  Ampel pack
+ampel-bp (existing)           branch protection               branch-protection
+security-hygiene (proposed)   hygiene                         security-hygiene
+repository-security          both catalogs + all their plans repository-security
+  (proposed)
+```
+
+One assessment plan references one requirement ID and the `ampel` executor.
+Shared checks need one requirement/plan, while platform-specific implementations
+have separate plans under the same safeguard control. Importing catalogs is not
+assumed to expand another policy's plans or to route execution automatically.
+Use the union pack rather than assuming multiple same-evaluator packs merge.
+
+## References
+
+- Pinned result mapping:
+  [https://github.com/complytime/complytime-providers/blob/v0.3.0/cmd/ampel-provider/results/results.go](https://github.com/complytime/complytime-providers/blob/v0.3.0/cmd/ampel-provider/results/results.go)
+- Pinned policy matching:
+  [https://github.com/complytime/complytime-providers/blob/v0.3.0/cmd/ampel-provider/convert/convert.go](https://github.com/complytime/complytime-providers/blob/v0.3.0/cmd/ampel-provider/convert/convert.go)
+- Change design:
+  [openspec/changes/ampel-security-hygiene/design.md](../openspec/changes/ampel-security-hygiene/design.md)
+- Implementation tasks:
+  [openspec/changes/ampel-security-hygiene/tasks.md](../openspec/changes/ampel-security-hygiene/tasks.md)

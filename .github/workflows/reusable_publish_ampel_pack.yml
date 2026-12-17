@@ -1,0 +1,141 @@
+# Isolate each matrix entry's publish/sign/promote chain so reusable-workflow
+# matrix outputs cannot mix another pack's digest into signing or promotion.
+name: Reusable Ampel Pack Release Chain
+
+on:
+  workflow_call:
+    inputs:
+      ampel_pack:
+        description: "Canonical Ampel pack selection"
+        required: true
+        type: string
+      image_name:
+        description: "Matching image identity from assembly metadata"
+        required: true
+        type: string
+      complypack_id:
+        description: "Matching complypack identity from assembly metadata"
+        required: true
+        type: string
+      tag:
+        description: "GHCR source tag for this build"
+        required: true
+        type: string
+      complypack_version:
+        description: "Version embedded in the complypack"
+        required: true
+        type: string
+      generate_attestations:
+        description: "Attestation policy: auto or true"
+        required: true
+        type: string
+      promote_quay:
+        description: "Explicitly promote the signed build to Quay"
+        required: false
+        default: false
+        type: boolean
+      release_tag:
+        description: "Immutable Quay destination tag when promoting"
+        required: false
+        default: ""
+        type: string
+    secrets:
+      dest_username:
+        description: "Quay account for explicit promotion"
+        required: false
+      dest_password:
+        description: "Quay credential for explicit promotion"
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: ampel-chain-${{ inputs.ampel_pack }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check pack identity and release readiness
+        id: check
+        env:
+          AMPEL_PACK: ${{ inputs.ampel_pack }}
+          IMAGE_NAME: ${{ inputs.image_name }}
+          COMPLYPACK_ID: ${{ inputs.complypack_id }}
+        run: |
+          set -euo pipefail
+          metadata=$(python3 scripts/assemble-ampel-complypack.py --pack "$AMPEL_PACK" --metadata)
+          [[ "$IMAGE_NAME" == "$(jq -r .image_name <<< "$metadata")" ]]
+          [[ "$COMPLYPACK_ID" == "$(jq -r .complypack_id <<< "$metadata")" ]]
+          ready=$(jq -r .release_ready <<< "$metadata")
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          if [[ "$ready" != true ]]; then
+            echo "::warning::$AMPEL_PACK is blocked: native evidence and host/provider coverage gates are unresolved; no artifact will be published"
+            echo "### $AMPEL_PACK: release blocked; no artifact published" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish:
+    needs: [readiness]
+    if: needs.readiness.outputs.ready == 'true'
+    uses: ./.github/workflows/reusable_publish_complypack.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    with:
+      ampel_pack: ${{ inputs.ampel_pack }}
+      image_name: ${{ inputs.image_name }}
+      complypack_id: ${{ inputs.complypack_id }}
+      evaluator_id: ampel
+      tag: ${{ inputs.tag }}
+      complypack_version: ${{ inputs.complypack_version }}
+      go_version: "1.26"
+      complypack_cli_ref: "v0.1.0"
+      tag_latest: true
+      generate_attestations: ${{ inputs.generate_attestations }}
+
+  sign:
+    needs: [publish]
+    if: needs.publish.outputs.image != '' && needs.publish.outputs.digest != ''
+    uses: ./.github/workflows/reusable_sign_and_verify.yml
+    permissions:
+      packages: write
+      id-token: write
+    with:
+      image_name: ${{ needs.publish.outputs.image }}
+      digest: ${{ needs.publish.outputs.digest }}
+      allowed_identity_regex: https://github.com/complytime/org-infra(/.*)?
+      verify_vuln: false
+
+  promote:
+    needs: [publish, sign]
+    if: github.event_name == 'workflow_dispatch' && inputs.promote_quay && needs.sign.result == 'success'
+    uses: ./.github/workflows/reusable_publish_quay.yml
+    permissions:
+      packages: read
+      id-token: write
+    with:
+      source_registry: ghcr.io
+      source_image: ${{ inputs.image_name }}
+      source_tag: ${{ needs.publish.outputs.tag }}
+      dest_registry: quay.io
+      dest_image: ${{ inputs.image_name }}
+      dest_tag: ${{ inputs.release_tag }}
+      allowed_identity_regex: https://github.com/complytime/org-infra(/.*)?
+      fail_if_dest_exists: true
+      include_sha_tags: false
+      additional_tags: "latest"
+    secrets:
+      dest_username: ${{ secrets.dest_username }}
+      dest_password: ${{ secrets.dest_password }}

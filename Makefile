@@ -9,6 +9,8 @@ VENV_PIP := $(VENV)/bin/pip
 SYNC_SCRIPT := scripts/sync-org-repositories.py
 # Match the Renovate major used by renovatebot/github-action.
 RENOVATE_PACKAGE := renovate@45
+# Real CEL probe release gate; tests read this single authoritative pin.
+AMPEL_VERSION := v1.4.2
 
 ##@ General
 
@@ -109,9 +111,9 @@ sync-dry-run: $(VENV)/bin/activate ## Run sync script in dry-run mode
 ##@ Test
 
 .PHONY: test
-test: $(VENV)/bin/activate test-renovate ## Run all tests
-	@echo "Running all tests..."
-	@$(VENV_PYTHON) -m pytest tests/ -v
+test: $(VENV)/bin/activate test-renovate ## Run lightweight tests (real evaluator: make test-ampel)
+	@echo "Running lightweight tests..."
+	@$(VENV_PYTHON) -m pytest tests/ -m "not ampel" -v
 
 .PHONY: test-renovate
 test-renovate: ## Test Renovate config and regex matching (requires Node.js 22+)
@@ -121,6 +123,14 @@ test-renovate: ## Test Renovate config and regex matching (requires Node.js 22+)
 test-gaze: $(VENV)/bin/activate ## Build production-pinned Gaze and check JSON/baseline compatibility
 	@version=$$($(VENV_PYTHON) scripts/gaze-dependency.py) && \
 		bash scripts/smoke-gaze.sh "$$version"
+
+.PHONY: test-ampel
+test-ampel: $(VENV)/bin/activate ## Run real Ampel probes (requires the pinned ampel binary)
+	@$(VENV_PYTHON) -m pytest tests/test_ampel_security_hygiene.py tests/test_ampel_complypack_assembly.py tests/test_ampel_complypack_publish.py tests/test_lint_policies.py -v
+
+.PHONY: install-ampel
+install-ampel: $(VENV)/bin/activate ## Install the pinned test evaluator into the local venv
+	env GOBIN="$(abspath $(VENV)/bin)" go install github.com/policylabs/ampel/cmd/ampel@$(AMPEL_VERSION)
 
 .PHONY: validate-renovate
 validate-renovate: ## Validate Renovate configs (requires Node.js 24.22.3+ and npm)
