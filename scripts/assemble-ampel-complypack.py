@@ -74,11 +74,11 @@ def publication_matrix(selection: str, changed_paths: list[str] | None = None) -
 
 
 def require_release_ready(selection: str) -> None:
-    """Prevent publishing fixture-only hygiene content, even if JSON files are added."""
+    """Keep offline policy validation separate from permission to publish new packs."""
     if not metadata(selection)["release_ready"]:
         raise ValueError(
-            f"{selection} release blocked: native evidence contracts and the "
-            "host/provider missing-evidence gate are not validated"
+            f"{selection} release blocked: production collection and the "
+            "host/provider required-evidence gate are not enabled"
         )
 
 
@@ -93,7 +93,7 @@ def policy_sources(root: Path, selection: str) -> list[tuple[Path, Path]]:
             raise ValueError(f"missing or symlinked canonical domain: {directory}")
         files = sorted(directory.glob("*.json"))
         if not files:
-            raise ValueError(f"no released policies in canonical domain: {directory}")
+            raise ValueError(f"no policies in canonical domain: {directory}")
         for source in files:
             if source.is_symlink() or not source.is_file():
                 raise ValueError(f"policy must be a regular, non-symlink file: {source}")

@@ -105,6 +105,9 @@ manual publication defaults to `branch-protection` and also offers
 `security-hygiene`, `repository-security`, or `all`.
 Both new identities remain release-blocked pending verified native evidence and
 provider coverage; this change publishes no hygiene artifact.
+The actual shared read-only deploy-key policy is implemented and tested offline
+against a documented v1 input contract retaining GitHub/GitLab native fields.
+Live collection and consumption are separate follow-ups.
 
 Each pack has an isolated validated GHCR build/sign chain. Explicit Quay
 promotion rebuilds first and retains signature, attestation, and immutable-tag

@@ -137,9 +137,32 @@ def test_missing_hygiene_does_not_produce_incomplete_union(tmp_path: Path) -> No
 
 def test_empty_hygiene_does_not_produce_empty_pack(tmp_path: Path) -> None:
     (tmp_path / "compliance/ampel/security-hygiene").mkdir(parents=True)
-    with pytest.raises(ValueError, match="no released policies"):
+    with pytest.raises(ValueError, match="no policies"):
         ASSEMBLY.assemble(tmp_path, "security-hygiene", tmp_path / "stage")
     assert not (tmp_path / "stage").exists()
+
+
+@pytest.mark.parametrize("selection", tuple(ASSEMBLY.PACK_DOMAINS))
+def test_actual_policy_inventory_assembles_without_enabling_release(
+    selection: str, tmp_path: Path
+) -> None:
+    output = tmp_path / "stage"
+    result = ASSEMBLY.assemble(ROOT, selection, output)
+    expected = {
+        path.relative_to(ROOT / "compliance/ampel")
+        for domain in ASSEMBLY.PACK_DOMAINS[selection]
+        for path in (ROOT / "compliance/ampel" / domain).glob("*.json")
+    }
+    assert (
+        len(expected)
+        == {"branch-protection": 5, "security-hygiene": 1, "repository-security": 6}[selection]
+    )
+    assert set(result["policies"]) == {str(path) for path in expected}
+    for relative in expected:
+        assert (output / relative).read_bytes() == (
+            ROOT / "compliance/ampel" / relative
+        ).read_bytes()
+    assert result["release_ready"] is (selection == "branch-protection")
 
 
 @pytest.mark.parametrize("contents", ['{"id":', '{"id":"bad"}', '{"id":false}'])

@@ -5,6 +5,25 @@ mistaking incomplete evidence for healthy credentials, members, or pipelines.
 
 ## ADDED Requirements
 
+### Requirement: Offline policy readiness is distinct from deployment
+
+Offline implementation SHALL evaluate canonical policy JSON with real Ampel
+against versioned input contracts retaining the relevant native API fields.
+Permission documentation SHALL cite versioned upstream sources without requiring
+live audit credentials. Local predicate identifiers SHALL be distinguished from
+built-in collector specifications. Undefined evidence semantics SHALL remain
+documented deferred work.
+
+#### Scenario: Policy is validated before collection exists
+
+- **WHEN** canonical JSON passes positive, negative, boundary, and evidence-error fixtures for its documented local input contract
+- **THEN** the policy MAY be retained as offline-validated for later use without claiming deployed collector or provider support
+
+#### Scenario: Provider compatibility is unresolved
+
+- **WHEN** integration characterization identifies missing-evidence coverage limitations
+- **THEN** those limitations SHALL remain explicit prerequisites for later release and consumption rather than block offline authoring
+
 ### Requirement: Platform-neutral objectives and unique policy identities
 
 The content SHALL share a granular policy across platforms when the verifiable

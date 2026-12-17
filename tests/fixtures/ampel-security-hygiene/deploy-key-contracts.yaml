@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+# Local v1 policy-input contracts, not built-in Snappy specifications.
+schema_version: 1
+policy_id: require-read-only-deploy-keys
+status: offline-validated
+platforms:
+  github:
+    predicate_type: https://github.com/complytime/org-infra/attestations/github/deploy-keys/v1
+    source: https://docs.github.com/en/enterprise-server@3.16/rest/deploy-keys/deploy-keys
+    endpoint: GET /repos/{owner}/{repo}/keys
+    permission: Repository Administration read permission for fine-grained tokens
+    applicability: Records with enabled true; enabled false records are excluded
+    fields:
+      enabled: boolean
+      read_only: boolean for enabled records
+  gitlab:
+    predicate_type: https://github.com/complytime/org-infra/attestations/gitlab/deploy-keys/v1
+    source: https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/doc/api/deploy_keys.md
+    authorization_source: https://github.com/gitlabhq/gitlabhq/blob/v18.6.0/lib/api/deploy_keys.rb
+    endpoint: GET /projects/{id}/deploy_keys
+    permission: admin_project authorization; not the instance-wide administrator inventory
+    applicability: Project-associated keys returned by this endpoint; disabled associations are absent
+    fields:
+      can_push: boolean
+collection:
+  quality: complete
+  http_status: 200
+  pagination_complete: true
+cases:
+  - id: read-only
+    expected: PASS
+    github:
+      - {id: 1, enabled: true, read_only: true}
+    gitlab:
+      - {id: 1, can_push: false}
+  - id: write-enabled
+    expected: FAIL
+    github:
+      - {id: 1, enabled: true, read_only: false}
+    gitlab:
+      - {id: 1, can_push: true}
+  - id: disabled
+    expected: PASS
+    github:
+      - {id: 1, enabled: false, read_only: false}
+    gitlab: []
+  - id: complete-empty
+    expected: PASS
+    github: []
+    gitlab: []
+  - id: mixed
+    expected: FAIL
+    github:
+      - {id: 1, enabled: true, read_only: true}
+      - {id: 2, enabled: true, read_only: false}
+    gitlab:
+      - {id: 1, can_push: false}
+      - {id: 2, can_push: true}
+  - id: missing-access
+    expected: FAIL
+    github:
+      - {id: 1, enabled: true}
+    gitlab:
+      - {id: 1}
+  - id: malformed-access
+    expected: FAIL
+    github:
+      - {id: 1, enabled: true, read_only: "true"}
+    gitlab:
+      - {id: 1, can_push: "false"}
+  - id: missing-applicability
+    expected: FAIL
+    github:
+      - {id: 1, read_only: true}
+    gitlab:
+      - {id: 1, can_push: null}
+  - id: null-record
+    expected: FAIL
+    github: [null]
+    gitlab: [null]
+  - id: wrong-shape
+    expected: FAIL
+    github: {read_only: true}
+    gitlab: {can_push: false}

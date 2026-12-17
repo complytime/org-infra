@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Real Ampel harness probes; synthetic contracts do not establish native support."""
+"""Actual policy tests and harness probes; offline validation is not deployment."""
 
 import copy
 import importlib.util
@@ -112,7 +112,11 @@ def probe_policy(predicate_type: str) -> dict[str, Any]:
 
 
 def evaluate(
-    executable: str, directory: Path, policy: dict[str, Any], statement: dict[str, Any]
+    executable: str,
+    directory: Path,
+    policy: dict[str, Any],
+    statement: dict[str, Any],
+    extra_statements: tuple[dict[str, Any], ...] = (),
 ) -> dict[str, Any]:
     """Run real CEL evaluation; reject operational failure or malformed output."""
     policy_path = directory / "probe-policy.json"
@@ -120,6 +124,11 @@ def evaluate(
     result_path = directory / "probe-results.intoto.json"
     policy_path.write_text(json.dumps(policy), encoding="utf-8")
     evidence_path.write_text(json.dumps(statement), encoding="utf-8")
+    extra_arguments = []
+    for index, extra in enumerate(extra_statements):
+        path = directory / f"extra-evidence-{index}.intoto.json"
+        path.write_text(json.dumps(extra), encoding="utf-8")
+        extra_arguments.extend(["--attestation", str(path)])
     result = subprocess.run(
         [
             executable,
@@ -137,6 +146,7 @@ def evaluate(
             "--allow-skip",
             "--exit-code=false",
             "--context-env=false",
+            *extra_arguments,
         ],
         capture_output=True,
         text=True,
@@ -181,6 +191,8 @@ def statement_for(contract: dict[str, Any], case: dict[str, Any], platform: str)
 
 
 CONTRACT = load_contracts(FIXTURES / "evidence-contracts.yaml")
+DEPLOY_KEYS = yaml.safe_load((FIXTURES / "deploy-key-contracts.yaml").read_text())
+DEPLOY_KEY_POLICY = ROOT / "compliance/ampel/security-hygiene" / f"{DEPLOY_KEYS['policy_id']}.json"
 
 
 @pytest.mark.ampel
@@ -270,8 +282,11 @@ def host_probe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return binary
 
 
-def synthetic_gemara(directory: Path) -> None:
-    """Create schema-valid local catalog/plans for two fixture-only requirements."""
+def synthetic_gemara(
+    directory: Path,
+    requirements: tuple[str, ...] = ("synthetic-hygiene-probe", "synthetic-required"),
+) -> None:
+    """Create schema-valid local catalog/plans without downstream Gemara adoption."""
     actor = {"id": "synthetic", "name": "Synthetic Test", "type": "Software Assisted"}
     metadata = {
         "id": "synthetic",
@@ -279,7 +294,6 @@ def synthetic_gemara(directory: Path) -> None:
         "description": "Synthetic integration test only",
         "author": actor,
     }
-    requirements = ("synthetic-hygiene-probe", "synthetic-required")
     catalog = {
         "title": "Synthetic Controls",
         "metadata": {
@@ -567,46 +581,171 @@ def test_proposed_credential_boundaries(
 
 @pytest.mark.ampel
 @pytest.mark.parametrize("platform", PLATFORMS)
-@pytest.mark.parametrize(
-    "case_id", ["read-only", "write", "malformed", "missing", "empty", "disabled", "mixed"]
-)
-def test_proposed_shared_native_deploy_key_fields(
-    platform: str, case_id: str, tmp_path: Path
+@pytest.mark.parametrize("case", DEPLOY_KEYS["cases"], ids=lambda case: case["id"])
+def test_actual_read_only_deploy_key_policy(
+    platform: str, case: dict[str, Any], tmp_path: Path
 ) -> None:
-    """Test equivalent raw fields, not completeness of any unverified collector."""
-    types = {name: CONTRACT["predicate_type"] + "/" + name for name in PLATFORMS}
-    policy = probe_policy(types["github"])
-    policy["id"] = "synthetic-shared-deploy-key-probe"
-    policy["when"]["expression"] = (
-        f"predicates.exists(p, p.predicate_type == '{types['github']}' || "
-        f"p.predicate_type == '{types['gitlab']}')"
+    """Execute canonical JSON, retaining native fields within the local v1 contract."""
+    policy = json.loads(DEPLOY_KEY_POLICY.read_text())
+    statement = deploy_key_statement(platform, case[platform])
+    result = evaluate(require_ampel(), tmp_path, policy, statement)
+    assert result["status"].upper() == case["expected"], result
+    assert result["results"][0]["policy"]["id"] == DEPLOY_KEYS["policy_id"]
+
+
+@pytest.mark.ampel
+@pytest.mark.parametrize("platform", PLATFORMS)
+@pytest.mark.parametrize("case", DEPLOY_KEYS["cases"][:2], ids=lambda case: case["id"])
+def test_actual_deploy_key_policy_through_pinned_host_provider(
+    host_probe: Path, platform: str, case: dict[str, Any], tmp_path: Path
+) -> None:
+    """Correlate the actual assembled policy ID through Generate/Scan and reporting."""
+    executable = require_ampel()
+    spec = importlib.util.spec_from_file_location(
+        "actual_policy_assembly", ROOT / "scripts/assemble-ampel-complypack.py"
     )
-    policy["tenets"][0]["predicates"]["types"] = list(types.values())
-    policy["tenets"][0]["code"] = (
-        "predicates.size() == 1 && predicates[0].data.quality == 'complete' && "
-        "type(predicates[0].data.values) == list && predicates[0].data.values.all(k, "
-        f"predicates[0].predicate_type == '{types['github']}' ? "
-        "(has(k.read_only) && type(k.read_only) == bool && k.read_only) : "
-        "(has(k.can_push) && type(k.can_push) == bool && !k.can_push))"
+    assert spec and spec.loader
+    assembly = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(assembly)
+    staged = tmp_path / "staged"
+    assembly.assemble(ROOT, "security-hygiene", staged)
+    synthetic_gemara(tmp_path, (DEPLOY_KEYS["policy_id"],))
+    evidence = tmp_path / "evidence.intoto.json"
+    evidence.write_text(json.dumps(deploy_key_statement(platform, case[platform])))
+    result = subprocess.run(
+        [
+            str(host_probe),
+            str(staged),
+            str(evidence),
+            CONTRACT["scope"][platform],
+            "complete",
+            str(tmp_path),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=PROVIDER_TIMEOUT_SECONDS,
+        env={**os.environ, "PATH": str(Path(executable).parent) + os.pathsep + os.environ["PATH"]},
     )
-    field = "read_only" if platform == "github" else "can_push"
-    good = {"id": "synthetic-key", field: platform == "github"}
-    bad = {"id": "synthetic-key", field: platform != "github"}
-    values = {
-        "read-only": [good],
-        "write": [bad],
-        "malformed": [{field: "false"}],
-        "missing": [{"id": "synthetic-key"}],
-        "empty": [],
-        # Native enabled-key inventories exclude disabled records entirely.
-        "disabled": [],
-        "mixed": [good, bad],
-    }[case_id]
-    case = {**CONTRACT["cases"][0], "predicate_type": types[platform], "values": values}
-    result = evaluate(require_ampel(), tmp_path, policy, statement_for(CONTRACT, case, platform))
-    assert result["status"].upper() == (
-        "PASS" if case_id in ("read-only", "empty", "disabled") else "FAIL"
+    assert result.returncode == 0, f"{result.stderr}\n{result.stdout}"
+    report = json.loads(result.stdout)
+    assessments = report["Response"]["Assessments"]
+    assert [item["RequirementID"] for item in assessments] == [DEPLOY_KEYS["policy_id"]]
+    assert assessments[0]["Evidence"]
+    log = json.loads((tmp_path / report["LogPath"]).read_text())
+    assert log["result"] == {"PASS": "Passed", "FAIL": "Failed"}[case["expected"]], log
+
+
+def deploy_key_statement(platform: str, values: Any) -> dict[str, Any]:
+    """Build a local contract envelope; it is not a built-in Snappy attestation."""
+    statement = statement_for(CONTRACT, CONTRACT["cases"][0], platform)
+    statement["predicateType"] = DEPLOY_KEYS["platforms"][platform]["predicate_type"]
+    statement["predicate"] = {
+        "collection": copy.deepcopy(DEPLOY_KEYS["collection"]),
+        "values": values,
+    }
+    return statement
+
+
+@pytest.mark.ampel
+@pytest.mark.parametrize("platform", PLATFORMS)
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "denied",
+        "redacted",
+        "stale",
+        "truncated",
+        "missing",
+        "http-denied",
+        "http-error",
+        "pagination-incomplete",
+        "pagination-unknown",
+        "malformed-collection",
+        "missing-collection",
+        "missing-values",
+        "wrong-platform-shape",
+        "malformed-enabled",
+    ],
+)
+def test_actual_deploy_key_policy_rejects_insufficient_evidence(
+    platform: str, failure: str, tmp_path: Path
+) -> None:
+    """Received but insufficient evidence must fail, even with no visible violations."""
+    statement = deploy_key_statement(platform, [])
+    data = statement["predicate"]
+    if failure in QUALITIES:
+        data["collection"]["quality"] = failure
+    elif failure == "http-denied":
+        data["collection"]["http_status"] = 403
+    elif failure == "http-error":
+        data["collection"]["http_status"] = 500
+    elif failure == "pagination-incomplete":
+        data["collection"]["pagination_complete"] = False
+    elif failure == "pagination-unknown":
+        del data["collection"]["pagination_complete"]
+    elif failure == "malformed-collection":
+        data["collection"] = "complete"
+    elif failure == "missing-collection":
+        del data["collection"]
+    elif failure == "missing-values":
+        del data["values"]
+    elif failure == "wrong-platform-shape":
+        other = "gitlab" if platform == "github" else "github"
+        data["values"] = DEPLOY_KEYS["cases"][0][other]
+    else:
+        data["values"] = [{"id": 1, "enabled": "false", "read_only": True, "can_push": "false"}]
+    result = evaluate(
+        require_ampel(), tmp_path, json.loads(DEPLOY_KEY_POLICY.read_text()), statement
     )
+    assert result["status"].upper() == "FAIL", result
+
+
+@pytest.mark.ampel
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_actual_deploy_key_policy_missing_predicate_is_not_compliance(
+    platform: str, tmp_path: Path
+) -> None:
+    """Keep applicability skips visible; do not relabel them as required-check passes."""
+    statement = deploy_key_statement(platform, [])
+    statement["predicateType"] = CONTRACT["predicate_type"]
+    result = evaluate(
+        require_ampel(), tmp_path, json.loads(DEPLOY_KEY_POLICY.read_text()), statement
+    )
+    assert result["status"].upper() == "SKIP", result
+
+
+@pytest.mark.ampel
+@pytest.mark.parametrize("platform", PLATFORMS)
+@pytest.mark.parametrize("other_platform", PLATFORMS)
+def test_actual_deploy_key_policy_rejects_multiple_snapshots(
+    platform: str, other_platform: str, tmp_path: Path
+) -> None:
+    """Do not silently join conflicting scopes or mix two platform inventories."""
+    first = deploy_key_statement(platform, DEPLOY_KEYS["cases"][0][platform])
+    second = deploy_key_statement(other_platform, [])
+    # Make the same-platform snapshot distinct so evidence deduplication cannot hide it.
+    second["predicate"]["collection"]["snapshot"] = "synthetic-second"
+    result = evaluate(
+        require_ampel(), tmp_path, json.loads(DEPLOY_KEY_POLICY.read_text()), first, (second,)
+    )
+    assert result["status"].upper() == "FAIL", result
+
+
+def test_deploy_key_contract_matches_canonical_policy_and_versioned_sources() -> None:
+    """Lock the shared identity, both native shapes, and offline-only support boundary."""
+    policy = json.loads(DEPLOY_KEY_POLICY.read_text())
+    assert DEPLOY_KEYS["schema_version"] == 1
+    assert DEPLOY_KEYS["status"] == "offline-validated"
+    assert policy["id"] == DEPLOY_KEYS["policy_id"] == DEPLOY_KEY_POLICY.stem
+    assert set(DEPLOY_KEYS["platforms"]) == set(PLATFORMS)
+    assert set(policy["tenets"][0]["predicates"]["types"]) == {
+        platform["predicate_type"] for platform in DEPLOY_KEYS["platforms"].values()
+    }
+    assert "enterprise-server@3.16" in DEPLOY_KEYS["platforms"]["github"]["source"]
+    assert "/v18.6.0/" in DEPLOY_KEYS["platforms"]["gitlab"]["source"]
+    assert "admin_project" in DEPLOY_KEYS["platforms"]["gitlab"]["permission"]
+    assert "Administration read" in DEPLOY_KEYS["platforms"]["github"]["permission"]
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)

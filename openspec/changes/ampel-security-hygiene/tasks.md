@@ -5,6 +5,10 @@ must be recorded with its evidence/provider dependency, not silently shipped or
 marked supported. New collectors, provider changes, Gemara adoption, and compliance
 workflow redesign require follow-up work.
 
+Acceptance is offline correctness for later use. Live audit credentials, collector
+implementation, provider fixes, release, and consumption are separate follow-ups.
+Local input-contract identifiers must not be advertised as built-in Snappy specs.
+
 ## 1. Scaffold Evidence Contracts and Validation Fixtures
 
 - [x] 1.1 Create `docs/AMPEL_SECURITY_HYGIENE.md` with the candidate inventory,
@@ -29,14 +33,17 @@ workflow redesign require follow-up work.
 
 ## 2. Establish Permissions and Readiness Boundaries
 
-- [ ] 2.1 Complete `docs/AMPEL_SECURITY_HYGIENE.md` with the tested GitHub owner,
+- [x] 2.1 Complete `docs/AMPEL_SECURITY_HYGIENE.md` with documented GitHub owner,
   GitLab group-owner/admin, repository/project, and external-collaborator
   visibility requirements; verify each permission statement against a versioned
   source and record that ordinary CI tokens are not assumed sufficient.
-- [ ] 2.2 Extend `tests/test_ampel_security_hygiene.py` and
+  Validate the documented offline contract; live credential tests are deferred.
+- [x] 2.2 Extend `tests/test_ampel_security_hygiene.py` and
   `tests/fixtures/ampel-security-hygiene/evidence-contracts.yaml` with denied,
-  redacted, stale, truncated, and wrong-platform cases; verify none can establish
-  compliance for an applicable required check.
+  redacted, stale, truncated, and wrong-platform cases; verify the actual policy
+  fails received insufficient evidence and never passes unrelated predicates.
+  Characterize missing-evidence host/provider limitations separately as future
+  consumption prerequisites; do not claim this task fixes the provider.
 - [x] 2.3 Record supported timestamp sources, evaluation-time injection, and
   actual provider result mapping in `docs/AMPEL_SECURITY_HYGIENE.md`; verify the
   contract never treats secret updates as rotation or absent findings as proof.
@@ -60,21 +67,22 @@ workflow redesign require follow-up work.
   evidence-ready combinations; extend `tests/test_ampel_security_hygiene.py` with
   finite, non-expiring, hidden, date-only, and inconsistent-expiry cases; verify
   the documented issuer boundary is preserved.
-- [ ] 3.4 Create
+- [x] 3.4 Create
   `compliance/ampel/security-hygiene/require-read-only-deploy-keys.json`; extend
   `tests/test_ampel_security_hygiene.py` with equivalent GitHub/GitLab read-only,
   write-enabled, disabled, malformed, and complete-empty cases; verify a single
-  shared identity produces equivalent outcomes.
+  shared identity produces equivalent outcomes using versioned local input
+  contracts retaining native fields, without implying a built-in collector.
 - [x] 3.5 Create
   `compliance/ampel/security-hygiene/require-deploy-key-max-age.json` and
   `compliance/ampel/security-hygiene/restrict-inactive-deploy-keys.json` only for
   evidence-ready combinations; extend `tests/test_ampel_security_hygiene.py` with
   registration-age and last-use boundary cases; verify guidance distinguishes
   registration age from private-key generation and rotation from revocation.
-- [x] 3.6 Update `docs/AMPEL_SECURITY_HYGIENE.md` with released credential IDs,
+- [x] 3.6 Update `docs/AMPEL_SECURITY_HYGIENE.md` with implemented credential IDs,
   threshold authority, remediation guidance, and explicit blocked rows; verify
-  every created JSON file has tested native predicate contracts and no unsupported
-  coverage claims.
+  every created JSON file has tested versioned input contracts retaining native
+  fields and no unsupported collection or deployment claims.
 
 ## 4. Implement Member and Pipeline Policy Steps with Their Tests
 
@@ -144,7 +152,7 @@ workflow redesign require follow-up work.
 - [x] 7.1 Incorporate the catalog/control/requirement and assessment-plan visuals
   from `openspec/changes/ampel-security-hygiene/examples.md` into
   `docs/AMPEL_SECURITY_HYGIENE.md`; verify shared requirement IDs and
-  platform-suffixed IDs match the released granular policies.
+  platform-suffixed IDs distinguish implemented granular policies from proposals.
 - [x] 7.2 Add standalone and consolidated `complytime.yaml` previews to
   `docs/AMPEL_SECURITY_HYGIENE.md`; verify YAML parsing and confirm every
   prerequisite, proposed artifact, and partial fragment is clearly labeled.
@@ -190,43 +198,40 @@ workflow redesign require follow-up work.
   pre-existing archive prerequisite even though the proposed delta is valid.
 - Archive this change after implementation and required maintainer review.
 
-## Implementation checkpoint — 2026-12-17
+## Implementation checkpoint — revised offline scope
 
-- Implemented evidence/readiness documentation, synthetic time/quality/native-field
-  probes, real evaluator/error paths, canonical assembly, inventory validation,
-  release-gated publication, isolated per-pack signing/promotion, and adoption
-  visuals. All existing branch-protection policies have positive/negative real
-  evaluator fixtures on both platform shapes; source policy bytes are unchanged.
-- Tasks 3.1–3.3, 3.5, and 4.1–4.4 take the design's conditional/documented-blocker
-  outcome: no combination is evidence-ready, so no native hygiene JSON is created.
-  Synthetic tests validate proposed semantics, not supported collection.
-- **2.1 remains incomplete:** versioned GHES 3.16 and GitLab 18.6 sources are
-  documented, but live owner/admin audit authorization and complete native
-  collection have not been tested. No live credentials were used.
-- **2.2 remains incomplete:** quality probes reject denied/redacted/stale/truncated
-  evidence, but the pinned host/provider can aggregate an absent required
-  predicate with another pass into a passing log. Characterization tests record
-  that blocker; they do not assert production compliance.
-- **3.4 remains incomplete:** shared GitHub `read_only` / GitLab `can_push` fixture
-  probes pass, but the required native JSON cannot be released without verified
-  collection completeness and coverage enforcement.
-- The host/provider POC uses released resolver, Generate/Scan, and Gemara writer
-  code, schema-valid synthetic documents, local assembled content, and mocked
-  collection. The missing-finding case explicitly fault-injects a removed result;
-  it does not claim Ampel naturally drops results or exercise plugin transport.
-- New hygiene/union release identities remain blocked in authoritative metadata.
-  Orchestration reports the blocker and skips their registry jobs. Generic direct
-  calls with a blocked selection fail before registry login/push.
-- No new hygiene policies, empty hygiene artifacts, registry pushes, live
-  credential collection, consumer rollout, or provider fixes were introduced.
-  Compliance workflows, branch-protection source policies, `sync-config.yml`,
-  and `.complytime/complytime.yaml` remain unchanged.
-- This is a reviewable infrastructure/readiness increment, not completion of all
-  native-policy deliverables or release approval. Keep the three blocked tasks
-  open and retain the change unarchived for follow-up.
-- Final validation: `make lint`; `make test` (821 Python + 28 Node tests,
-  119 real-tool cases deselected); `make test-ampel` (191 tests);
-  `actionlint` and offline `zizmor` on all four publication/test workflows;
-  `cue vet` for both generated Gemara documents against `v1.2.0`; strict OpenSpec
-  validation. All passed. Strict validation retains the pre-existing archive
-  prerequisite noted above. No archive or release approval is implied.
+- The user clarified that the objective is working policies for later use, not
+  immediate release/consumption. The prior 30/33 status conflated offline
+  correctness with deployment readiness. Tasks 2.1/2.2 now state their offline
+  acceptance explicitly; production requirements have not been declared solved.
+- **2.1 complete:** versioned GHES 3.16 and GitLab 18.6 permission/field sources
+  and the local v1 deploy-key input contracts are documented. Live audit tokens
+  are unnecessary for this scope and remain untested.
+- **2.2 complete:** real Ampel tests execute the canonical deploy-key JSON against
+  denied/redacted/stale/truncated/malformed/pagination-error inputs and unrelated
+  predicates. Received insufficient evidence fails; unrelated predicates skip,
+  never pass. Existing provider coverage limitations remain characterized and
+  explicitly deferred to consumption work.
+- **3.4 complete:** the shared `require-read-only-deploy-keys.json` now exists.
+  Tests preserve native GitHub `enabled`/`read_only` and GitLab `can_push` fields
+  inside documented local v1 envelopes. They test the actual file and its
+  assembled requirement-ID path through the pinned host/provider. These local
+  identifiers are not built-in Snappy specs, and no collector is claimed.
+- Tasks 3.1–3.3, 3.5, and 4.1–4.4 retain the documented-dependency outcome.
+  Token/time probes are not additional implemented policies. MFA/pipeline
+  semantics and other credential collection contracts remain future work.
+- Local assembly contains five existing branch-protection policies, one
+  offline-validated hygiene policy, and their exact six-policy union. Both new
+  release identities remain blocked independently of local assembly success.
+- The integration POC exercises released resolver, Generate/Scan, and report
+  code with mocked collection. Missing-finding fault injection remains explicit;
+  it does not establish that Ampel naturally drops findings or test transport.
+- No registry pushes, live credential collection, consumer rollout, or provider
+  fixes were introduced. Compliance workflows, canonical branch-protection
+  policies, `sync-config.yml`, and `.complytime/complytime.yaml` are unchanged.
+- Archive remains subject to the pre-existing main-spec structure prerequisite
+  and maintainer review. Offline task completion is not release approval.
+- Revised validation passed: `make lint`, `make test` (826 Python + 28 Node tests,
+  163 real-tool cases deselected), `make test-ampel` (240 tests), and strict
+  OpenSpec change validation. The 59 actual-policy/contract checks include
+  positive/negative pinned host/provider cases. Publication remains disabled.

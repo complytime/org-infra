@@ -54,6 +54,21 @@ the current host/provider already implements that behavior.
 
 ## Decisions
 
+### 0. Separate offline correctness from later deployment
+
+The approved implementation scope is actual policy authoring and offline
+validation for later use, not immediate release or consumption. A versioned local
+input contract may retain documented native API fields and define required
+collection metadata without claiming a built-in Snappy specification exists.
+Test the canonical JSON with real Ampel and representative positive/negative
+fixtures. A collector must later produce and authenticate that contract.
+
+Versioned permission research replaces live audit credential tests in this scope.
+Provider/host compatibility limitations remain characterized and documented; fixing
+them is not required to finish offline policy work. Those limitations continue to
+block new artifact publication and production consumption. Candidates whose field
+semantics remain undefined stay explicitly deferred, not implemented using guesses.
+
 ### 1. Two canonical domains and three distributable packs
 
 Maintain flat domain directories:
@@ -145,8 +160,9 @@ documented blocked row and is not shipped as a ready JSON policy. Shared files
 must document narrower credential/platform support where needed; sharing must not
 weaken the condition to obtain feature parity.
 
-Before declaring the change implemented, every candidate must be either validated
-and released or explicitly documented as blocked with its separate dependency.
+Before declaring offline implementation complete, every candidate must be either
+implemented and behaviorally validated against its documented input contract or
+explicitly deferred with its evidence dependency. No release is required.
 Do not silently drop age, inactivity, MFA, or pipeline goals.
 
 **Alternatives:** implementing CEL against guessed endpoints gives false

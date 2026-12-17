@@ -9,6 +9,10 @@ between standalone and consolidated policy content.
 
 ## What Changes
 
+- Acceptance is offline policy correctness and documented future-use contracts,
+  not release or production consumption. Implement actual JSON where native field
+  semantics are defined, execute it with real Ampel, and track deployment
+  prerequisites separately.
 - Add security-hygiene granular policies for GitHub and GitLab, sharing one policy
   where the verifiable conditions are equivalent and using explicit platform
   suffixes where separate implementations are necessary.
@@ -57,8 +61,9 @@ between standalone and consolidated policy content.
   `compliance/ampel/branch-protection/` remains authoritative and unchanged.
 - Supporting work: policy tests, packaging tests, Makefile gates, security-hygiene
   documentation, and the existing complypack publication workflow chain.
-- Distribution: two new artifact identities alongside the existing pack,
-  published to GHCR and explicitly promoted to Quay through the current model.
+- Distribution: prepare two new artifact identities alongside the existing pack;
+  future authorized releases use GHCR and explicit Quay promotion. Both new
+  identities remain publication-disabled in this change.
 - No downstream sync rollout is included. Check `sync-config.yml` before changing
   workflow/configuration files during implementation.
 - Follow-up repositories: `complytime-policies` adopts stable requirement IDs;
