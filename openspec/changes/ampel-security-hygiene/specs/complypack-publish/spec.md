@@ -3,18 +3,19 @@
 ### Requirement: Automatic publish on policy change
 
 The consumer workflow SHALL publish the affected standalone and consolidated
-Ampel complypacks to GHCR when either canonical policy domain changes on the main
-branch. Changes to the publication definition, pack selection, assembly logic, or
-validation dependencies SHALL also trigger the affected publication checks.
+Ampel complypacks to GHCR when canonical policy JSON changes on the main branch.
+Changes to the three publication workflow definitions or assembly helper SHALL
+also trigger publication. Validation-only dependencies SHALL trigger the separate
+test workflow without causing artifact publication.
 
 #### Scenario: Policy file pushed to main
 
-- **WHEN** a commit is pushed to the main branch that modifies files under `compliance/ampel/branch-protection/`
+- **WHEN** a commit is pushed to the main branch that modifies canonical JSON policy files under `compliance/ampel/branch-protection/`
 - **THEN** the branch-protection and consolidated repository-security complypacks SHALL be packed and pushed to GHCR with a `sha-<commit>` tag
 
 #### Scenario: Unrelated files changed
 
-- **WHEN** a commit changes neither canonical policy domain nor publication, assembly, or validation dependencies
+- **WHEN** a commit changes neither canonical policy JSON nor publication workflow definitions or assembly logic
 - **THEN** the complypack publish workflow SHALL NOT trigger solely for that change
 
 #### Scenario: Security hygiene policy file pushed to main
@@ -24,8 +25,13 @@ validation dependencies SHALL also trigger the affected publication checks.
 
 #### Scenario: Publication machinery changes
 
-- **WHEN** a commit changes pack selection, assembly, or publication validation
+- **WHEN** a commit changes one of the three publication workflow definitions or the assembly helper
 - **THEN** publication checks SHALL cover all potentially affected packs
+
+#### Scenario: Validation-only dependencies change
+
+- **WHEN** a commit changes tests, fixtures, lint configuration, dependencies, provider pins, or policy documentation without changing publication inputs
+- **THEN** the test workflow SHALL validate the affected behavior without triggering publication
 
 ## ADDED Requirements
 

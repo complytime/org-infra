@@ -135,13 +135,14 @@ Local input-contract identifiers must not be advertised as built-in Snappy specs
   checks, pre-publication tests, and the resolved staging path for both packing
   and SBOM; verify the existing generic `content_path` route remains supported.
 - [x] 6.2 Update `.github/workflows/ci_publish_complypack.yml` with affected-pack
-  selection, explicit manual pack/all choice, shared-machinery triggers, and
+  selection, explicit manual pack/all choice, assembly/publication-workflow triggers, and
   per-pack image/digest propagation; verify the branch-protection default,
   immutable Quay tags, and existing signing/attestation protections are retained.
 - [x] 6.3 Create `tests/test_ampel_complypack_publish.py` covering generic and
   selected-Ampel publication, matrix identities, selected/all dispatch, affected
   domains, validation-before-push, promotion gating, and pack-specific concurrency;
-  verify an invalid selection cannot reach a registry mutation step.
+  verify an invalid selection cannot reach a registry mutation step and
+  validation-only dependencies never trigger publication.
 - [x] 6.4 Update `docs/AMPEL_SECURITY_HYGIENE.md` and `README.md` with publication
   inputs, the GHCR-to-Quay rebuild flow, and standalone/consolidated choices; verify
   examples preserve existing branch-protection identity and make no publication
@@ -231,7 +232,12 @@ Local input-contract identifiers must not be advertised as built-in Snappy specs
   policies, `sync-config.yml`, and `.complytime/complytime.yaml` are unchanged.
 - Archive remains subject to the pre-existing main-spec structure prerequisite
   and maintainer review. Offline task completion is not release approval.
-- Revised validation passed: `make lint`, `make test` (826 Python + 28 Node tests,
-  163 real-tool cases deselected), `make test-ampel` (240 tests), and strict
+- Latest validation passed: `make lint`, `make test` (845 Python + 28 Node tests,
+  163 real-tool cases deselected), `make test-ampel` (259 tests), and strict
   OpenSpec change validation. The 59 actual-policy/contract checks include
-  positive/negative pinned host/provider cases. Publication remains disabled.
+  positive/negative pinned host/provider cases. Both new pack identities remain
+  publication-disabled.
+- Publication triggers now cover canonical policy JSON, the assembly helper, and
+  the three publication workflow definitions only. Validation-only dependencies
+  remain covered by pull-request tests and cannot select packs for publication.
+  `actionlint` and offline `zizmor` passed for both updated trigger workflows.

@@ -372,9 +372,16 @@ does not bypass these tests.
 
 The caller's manual `ampel_pack` choices are `branch-protection` (default),
 `security-hygiene`, `repository-security`, or `all`. Main pushes select the
-changed standalone domain and its union; shared assembly/test/publication changes
-select all. Each entry uses an isolated reusable publish/sign/promote chain with
-pack-specific concurrency and its own image/digest outputs.
+standalone domain and its union when canonical policy JSON changes. Changes to
+the assembly helper or the three publication workflow definitions select all.
+Each entry uses an isolated reusable publish/sign/promote chain with pack-specific
+concurrency and its own image/digest outputs.
+
+Test, fixture, Makefile, dependency, lint configuration, provider-pin, and
+documentation changes trigger the separate pull-request validation workflow, not publication.
+Documentation inside canonical policy directories also does not trigger
+publication. Every selected publication still runs its pre-push validation;
+narrower triggers do not bypass any gate.
 
 `RELEASE_READY_PACKS` in
 [scripts/assemble-ampel-complypack.py](../scripts/assemble-ampel-complypack.py)

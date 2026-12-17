@@ -286,9 +286,12 @@ Preserve existing generic `content_path` behavior when that input is absent.
 
 In `.github/workflows/ci_publish_complypack.yml`, use the helper's metadata for
 selection and dynamic jobs rather than hardcoded branch-protection image names.
-For main pushes, determine affected standalone packs plus the consolidated pack;
-shared machinery changes select all. Manual dispatch selects one pack or all;
-retain branch-protection as the backward-compatible default selection.
+For main pushes changing canonical policy JSON, determine affected standalone
+packs plus the consolidated pack. Changes to the assembly helper or the three
+publication workflow definitions select all. Test/fixture/configuration/provider
+pin and documentation changes trigger validation only, never publication by
+themselves. Publication still runs all pre-push gates. Manual dispatch selects
+one pack or all; retain branch-protection as the backward-compatible default.
 
 ```text
 Canonical directories at the selected source commit

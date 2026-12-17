@@ -64,10 +64,17 @@ def resolve_content(tmp_path: Path, **overrides: str) -> subprocess.CompletedPro
             ["compliance/ampel/security-hygiene/a.json"],
             {"security-hygiene", "repository-security"},
         ),
-        (["Makefile"], set(ASSEMBLY.PACK_DOMAINS)),
+        (["Makefile"], set()),
         (["scripts/assemble-ampel-complypack.py"], set(ASSEMBLY.PACK_DOMAINS)),
-        (["tests/test_ampel_complypack_publish.py"], set(ASSEMBLY.PACK_DOMAINS)),
+        (["tests/test_ampel_complypack_publish.py"], set()),
         (["README.md"], set()),
+        (["compliance/ampel/branch-protection/README.md"], set()),
+        (["compliance/ampel/security-hygiene/README.md"], set()),
+        (["compliance/ampel/security-hygiene/nested/not-canonical.json"], set()),
+        (
+            ["compliance/ampel/security-hygiene/a.json", "Makefile"],
+            {"security-hygiene", "repository-security"},
+        ),
     ],
 )
 def test_affected_domain_selection(paths: list[str], expected: set[str]) -> None:
@@ -161,11 +168,56 @@ def test_release_chains_isolate_each_matrix_digest_and_destination() -> None:
     assert promote["with"]["source_tag"] == "${{ needs.publish.outputs.tag }}"
 
 
-def test_shared_selection_dependencies_trigger_publication() -> None:
+def test_publication_filters_match_assembly_and_release_dependencies() -> None:
     caller = workflow("ci_publish_complypack.yml")
     patterns = caller["on"]["push"]["paths"]
-    for path in [*ASSEMBLY.SHARED_PATHS, "tests/test_lint_policies.py"]:
-        assert any(fnmatch.fnmatch(path, pattern) for pattern in patterns), path
+    validate = workflow("ci_test_ampel.yml")["on"]["pull_request"]["paths"]
+    assert set(patterns) == {
+        "compliance/ampel/branch-protection/*.json",
+        "compliance/ampel/security-hygiene/*.json",
+        *ASSEMBLY.PUBLICATION_PATHS,
+    }
+    for path in ASSEMBLY.PUBLICATION_PATHS:
+        assert any(fnmatch.fnmatch(path, pattern) for pattern in validate), path
+        entries = ASSEMBLY.publication_matrix("all", [path])["include"]
+        assert {entry["ampel_pack"] for entry in entries} == set(ASSEMBLY.PACK_DOMAINS)
+
+
+@pytest.mark.parametrize("domain", ["branch-protection", "security-hygiene"])
+def test_policy_content_triggers_validation_and_publication(domain: str) -> None:
+    path = f"compliance/ampel/{domain}/policy.json"
+    for name, event in (
+        ("ci_publish_complypack.yml", "push"),
+        ("ci_test_ampel.yml", "pull_request"),
+    ):
+        patterns = workflow(name)["on"][event]["paths"]
+        assert any(fnmatch.fnmatch(path, pattern) for pattern in patterns), (name, path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "Makefile",
+        "requirements.txt",
+        "pytest.ini",
+        "ruff.toml",
+        ".yamllint.yml",
+        "tests/conftest.py",
+        "tests/test_ampel_complypack_publish.py",
+        "tests/test_lint_policies.py",
+        "tests/fixtures/ampel-security-hygiene/deploy-key-contracts.yaml",
+        ".github/workflows/ci_test_ampel.yml",
+        ".github/workflows/reusable_compliance.yml",
+        "docs/AMPEL_SECURITY_HYGIENE.md",
+        "openspec/changes/ampel-security-hygiene/design.md",
+    ],
+)
+def test_validation_dependencies_run_tests_without_triggering_publication(path: str) -> None:
+    publish = workflow("ci_publish_complypack.yml")["on"]["push"]["paths"]
+    validate = workflow("ci_test_ampel.yml")["on"]["pull_request"]["paths"]
+    assert not any(fnmatch.fnmatch(path, pattern) for pattern in publish), path
+    assert any(fnmatch.fnmatch(path, pattern) for pattern in validate), path
+    assert ASSEMBLY.publication_matrix("all", [path]) == {"include": []}
 
 
 def test_new_pack_release_is_blocked_even_if_files_are_added() -> None:

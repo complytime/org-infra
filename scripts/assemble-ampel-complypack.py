@@ -19,23 +19,14 @@ PACK_DOMAINS = {
 POLICY_ID_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 # New identities remain opt-in and fail closed until native coverage is verified.
 RELEASE_READY_PACKS = frozenset({"branch-protection"})
-SHARED_PATHS = frozenset(
+PUBLICATION_PATHS = frozenset(
     {
-        "Makefile",
-        "requirements.txt",
-        "pytest.ini",
-        "ruff.toml",
-        ".yamllint.yml",
         "scripts/assemble-ampel-complypack.py",
-        "tests/conftest.py",
         ".github/workflows/ci_publish_complypack.yml",
         ".github/workflows/reusable_publish_complypack.yml",
         ".github/workflows/reusable_publish_ampel_pack.yml",
-        ".github/workflows/ci_test_ampel.yml",
-        ".github/workflows/reusable_compliance.yml",
     }
 )
-SHARED_PREFIXES = ("tests/test_ampel", "tests/fixtures/ampel-security-hygiene/")
 
 
 def metadata(selection: str) -> dict[str, Any]:
@@ -58,17 +49,16 @@ def publication_matrix(selection: str, changed_paths: list[str] | None = None) -
         raise ValueError(f"unknown Ampel pack: {selection}")
     if changed_paths is None:
         selected = set(PACK_DOMAINS) if selection == "all" else {selection}
-    elif any(
-        path in SHARED_PATHS
-        or path.startswith(SHARED_PREFIXES)
-        or path == "tests/test_lint_policies.py"
-        for path in changed_paths
-    ):
+    elif any(path in PUBLICATION_PATHS for path in changed_paths):
         selected = set(PACK_DOMAINS)
     else:
         selected = set()
         for domain in ("branch-protection", "security-hygiene"):
-            if any(path.startswith(f"compliance/ampel/{domain}/") for path in changed_paths):
+            directory = Path("compliance/ampel") / domain
+            if any(
+                Path(path).parent == directory and Path(path).suffix == ".json"
+                for path in changed_paths
+            ):
                 selected.update((domain, "repository-security"))
     return {"include": [metadata(pack) for pack in PACK_DOMAINS if pack in selected]}
 

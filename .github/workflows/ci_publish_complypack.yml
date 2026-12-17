@@ -39,24 +39,14 @@ on:
   push:
     branches:
       - main
+    # Validation-only dependencies belong in ci_test_ampel.yml, not publication.
     paths:
-      - "compliance/ampel/branch-protection/**"
-      - "compliance/ampel/security-hygiene/**"
+      - "compliance/ampel/branch-protection/*.json"
+      - "compliance/ampel/security-hygiene/*.json"
       - ".github/workflows/ci_publish_complypack.yml"
       - ".github/workflows/reusable_publish_complypack.yml"
       - ".github/workflows/reusable_publish_ampel_pack.yml"
-      - ".github/workflows/ci_test_ampel.yml"
-      - ".github/workflows/reusable_compliance.yml"
       - "scripts/assemble-ampel-complypack.py"
-      - "tests/test_ampel*"
-      - "tests/test_lint_policies.py"
-      - "tests/fixtures/ampel-security-hygiene/**"
-      - "tests/conftest.py"
-      - "Makefile"
-      - "requirements.txt"
-      - "pytest.ini"
-      - "ruff.toml"
-      - ".yamllint.yml"
   # Release-triggered promotion removed — use
   # workflow_dispatch with promote_quay=true from a tag ref instead.
   # See non-goal: App token automation is a follow-up.

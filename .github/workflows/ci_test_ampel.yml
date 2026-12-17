@@ -9,16 +9,20 @@ on:
       - "scripts/assemble-ampel-complypack.py"
       - "tests/test_ampel*"
       - "tests/test_lint_policies.py"
+      - "tests/conftest.py"
       - "tests/fixtures/ampel-security-hygiene/**"
       - "docs/AMPEL_SECURITY_HYGIENE.md"
       - "openspec/changes/ampel-security-hygiene/**"
-      - ".github/workflows/*complypack*"
+      - ".github/workflows/ci_publish_complypack.yml"
+      - ".github/workflows/reusable_publish_complypack.yml"
       - ".github/workflows/reusable_publish_ampel_pack.yml"
       - ".github/workflows/reusable_compliance.yml"
       - ".github/workflows/ci_test_ampel.yml"
       - "Makefile"
       - "requirements.txt"
       - "pytest.ini"
+      - "ruff.toml"
+      - ".yamllint.yml"
   workflow_dispatch:
 
 permissions: {}
