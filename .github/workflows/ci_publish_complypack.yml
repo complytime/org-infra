@@ -122,7 +122,7 @@ jobs:
               git diff --name-only "$BEFORE_SHA" "$SOURCE_SHA" -- > "$RUNNER_TEMP/changed-files"
             fi
             matrix=$(python3 scripts/assemble-ampel-complypack.py --pack all \
-              --matrix --changed-files "$RUNNER_TEMP/changed-files")
+              --matrix --changed-files-stdin < "$RUNNER_TEMP/changed-files")
           else
             matrix=$(python3 scripts/assemble-ampel-complypack.py \
               --pack "$PACK_SELECTION" --matrix)

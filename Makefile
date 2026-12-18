@@ -126,7 +126,7 @@ test-gaze: $(VENV)/bin/activate ## Build production-pinned Gaze and check JSON/b
 
 .PHONY: test-ampel
 test-ampel: $(VENV)/bin/activate ## Run real Ampel probes (requires the pinned ampel binary)
-	@$(VENV_PYTHON) -m pytest tests/test_ampel_security_hygiene.py tests/test_ampel_complypack_assembly.py tests/test_ampel_complypack_publish.py tests/test_lint_policies.py -v
+	@$(VENV_PYTHON) -m pytest tests/test_ampel_security_hygiene.py tests/test_ampel_granular_policies.py tests/test_ampel_complypack_assembly.py tests/test_ampel_complypack_publish.py tests/test_lint_policies.py -v
 
 .PHONY: install-ampel
 install-ampel: $(VENV)/bin/activate ## Install the pinned test evaluator into the local venv

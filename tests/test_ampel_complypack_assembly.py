@@ -155,7 +155,7 @@ def test_actual_policy_inventory_assembles_without_enabling_release(
     }
     assert (
         len(expected)
-        == {"branch-protection": 5, "security-hygiene": 1, "repository-security": 6}[selection]
+        == {"branch-protection": 5, "security-hygiene": 10, "repository-security": 15}[selection]
     )
     assert set(result["policies"]) == {str(path) for path in expected}
     for relative in expected:
@@ -202,6 +202,40 @@ def test_cli_invalid_selection_fails_before_output(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "invalid choice" in result.stderr
     assert not output.exists()
+
+
+def test_cli_changed_paths_come_from_stdin_not_arbitrary_files() -> None:
+    result = subprocess.run(
+        ["python3", str(SCRIPT), "--pack", "all", "--matrix", "--changed-files-stdin"],
+        input="compliance/ampel/security-hygiene/require-token-max-age.json\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert [item["ampel_pack"] for item in json.loads(result.stdout)["include"]] == [
+        "security-hygiene",
+        "repository-security",
+    ]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--matrix", "--changed-files", "/etc/passwd"],
+        ["--metadata", "--changed-files-stdin"],
+    ],
+)
+def test_cli_rejects_path_input_and_stdin_in_wrong_mode(arguments: list[str]) -> None:
+    result = subprocess.run(
+        ["python3", str(SCRIPT), "--pack", "all", *arguments],
+        input="",
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode != 0
+    assert result.stdout == ""
 
 
 def test_documentation_previews_are_parseable_proposed_fragments() -> None:

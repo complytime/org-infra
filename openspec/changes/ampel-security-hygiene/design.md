@@ -58,16 +58,22 @@ the current host/provider already implements that behavior.
 
 The approved implementation scope is actual policy authoring and offline
 validation for later use, not immediate release or consumption. A versioned local
-input contract may retain documented native API fields and define required
-collection metadata without claiming a built-in Snappy specification exists.
+input contract may retain documented native API fields, or explicitly define
+mapped issuer/account/scanner facts, without claiming a built-in Snappy
+specification exists. Preserve source facts and transformation provenance for
+later collection; never substitute a producer's precomputed compliance boolean.
 Test the canonical JSON with real Ampel and representative positive/negative
 fixtures. A collector must later produce and authenticate that contract.
 
 Versioned permission research replaces live audit credential tests in this scope.
 Provider/host compatibility limitations remain characterized and documented; fixing
 them is not required to finish offline policy work. Those limitations continue to
-block new artifact publication and production consumption. Candidates whose field
-semantics remain undefined stay explicitly deferred, not implemented using guesses.
+block new artifact publication and production consumption. The deliverable is
+all ten actual policies, not a completed checklist of documented blockers.
+Where a native API cannot supply a required fact, the contract specifies the
+authoritative fact that a later trusted producer must establish; that platform/
+credential combination remains unsupported for consumption until it can do so.
+The explicit contracts are in `docs/AMPEL_POLICY_INPUTS.md`.
 
 ### 1. Two canonical domains and three distributable packs
 
@@ -128,9 +134,11 @@ Gemara requirement IDs. Domain control references use
 references. Do not invent external framework mappings without verification.
 
 **Alternatives:** duplicate IDs in platform folders are rejected by the current
-loader; copying every check per platform adds drift; mandatory normalization adds
-a new trusted transformation layer before it is needed. Normalization remains a
-separate future option if native expressions become unwieldy.
+loader; copying every check per platform adds drift. Lifecycle/account/scanner
+contracts explicitly permit mapped facts because no single native response
+establishes issuer lifecycle, complete granted-access MFA, or effective pipeline
+authorization. This is an input contract, not an implementation of a
+normalization service. Deploy-key access retains its native-field contract.
 
 ### 3. Establish contracts before finalizing consumable policy inventory
 
@@ -139,7 +147,7 @@ records policy ID, safeguard/control mapping, supported credential classes,
 platform/version/offering, collection scope, predicate type, field semantics,
 required privileges, completeness/freshness checks, fixtures, and readiness.
 
-Initial candidate policy files:
+Required granular policy files:
 
 | File under `compliance/ampel/security-hygiene/` | Condition |
 | --- | --- |
@@ -154,21 +162,22 @@ Initial candidate policy files:
 | `restrict-workflow-token-permissions-github.json` | Explicit permitted workflow-token access |
 | `restrict-ci-job-token-access-gitlab.json` | Explicit permitted job-token access |
 
-This list is a target inventory, not a claim that every native endpoint supplies
-every field. A candidate lacking a safe collection/evaluation contract remains a
-documented blocked row and is not shipped as a ready JSON policy. Shared files
-must document narrower credential/platform support where needed; sharing must not
-weaken the condition to obtain feature parity.
+This is the required ten-file inventory, not a claim that every native endpoint
+supplies every field. Each file must work against its explicit versioned local
+input contract. Missing native collection blocks consumption, not offline policy
+authoring. Shared files must document narrower native credential/platform support;
+sharing must not weaken the condition to obtain feature parity.
 
-Before declaring offline implementation complete, every candidate must be either
-implemented and behaviorally validated against its documented input contract or
-explicitly deferred with its evidence dependency. No release is required.
+Before declaring offline implementation complete, every candidate must be
+implemented and behaviorally validated against its documented input contract.
+Documenting a collection dependency does not satisfy policy implementation.
+No release is required.
 Do not silently drop age, inactivity, MFA, or pipeline goals.
 
 **Alternatives:** implementing CEL against guessed endpoints gives false
 assurance; expanding this change to build missing collectors or modify the
-provider would violate the agreed scope. Documenting blockers preserves the goals
-without treating unavailable facts as compliance.
+provider would violate the agreed scope. Explicit local contracts preserve the
+goals without treating unavailable facts as compliance or deferring actual files.
 
 ### 4. Preserve facts and distinguish evidence limitations
 
@@ -192,7 +201,9 @@ For active credentials:
 Use explicit UTC evaluation time in fixtures. Verify the evaluator's supported
 time injection before choosing production expressions; do not assume Gemara
 assessment parameters automatically become Ampel variables. Policy thresholds
-remain the baseline unless a supported parameter path is demonstrated. Keep each
+remain the baseline unless a supported parameter path is demonstrated. The local
+contract carries `evaluation_time` explicitly; tests verify the canonical CEL
+reads it. This does not assert a host parameter-injection capability. Keep each
 threshold authoritative rather than repeating it in both platform branches.
 
 Conceptual outcomes are:
@@ -254,8 +265,15 @@ job-token allowlist and effective authorization scope; an enabled allowlist does
 not by itself establish that its entries are appropriate. Establish how approved
 permissions/projects are supplied using existing interfaces before releasing.
 
-Do not build a new workflow scanner. Findings from established scanners can be
-used only through a separately verified evidence contract. Dangerous privileged
+GitHub uses a fixed conservative `read-only-v1` baseline: resolved resource
+permissions may be `none`/`read`, and `id-token` must be `none`. Writes require a
+separately reviewed policy, not an exemption inferred from repository defaults.
+GitLab compares complete effective grants/scopes against a separately authorized
+target-bound baseline included in the local input. Baseline authority must be
+verified by the later consumer; it cannot be derived from observed settings.
+
+Do not build a new workflow scanner. Facts from established scanners can be
+used through the explicit local input contract. Dangerous privileged
 triggers, OIDC cloud trust, runners, provenance, secret scanning, vulnerability
 SLAs, and secret distribution remain follow-on check candidates rather than
 unbounded additions to this first policy set.

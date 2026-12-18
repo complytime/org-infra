@@ -105,9 +105,13 @@ manual publication defaults to `branch-protection` and also offers
 `security-hygiene`, `repository-security`, or `all`.
 Both new identities remain release-blocked pending verified native evidence and
 provider coverage; this change publishes no hygiene artifact.
-The actual shared read-only deploy-key policy is implemented and tested offline
-against a documented v1 input contract retaining GitHub/GitLab native fields.
-Live collection and consumption are separate follow-ups.
+All ten granular hygiene policies are implemented and tested with real Ampel:
+token age/use/expiration, deploy-key access/age/use, member MFA, and pipeline-token
+access. Find the files in
+[compliance/ampel/security-hygiene/README.md](compliance/ampel/security-hygiene/README.md)
+and their exact local v1 input contracts in
+[docs/AMPEL_POLICY_INPUTS.md](docs/AMPEL_POLICY_INPUTS.md).
+Live collection and consumption remain separate follow-ups.
 
 Each pack has an isolated validated GHCR build/sign chain. Explicit Quay
 promotion rebuilds first and retains signature, attestation, and immutable-tag

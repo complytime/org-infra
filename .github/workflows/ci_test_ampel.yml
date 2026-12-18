@@ -12,6 +12,7 @@ on:
       - "tests/conftest.py"
       - "tests/fixtures/ampel-security-hygiene/**"
       - "docs/AMPEL_SECURITY_HYGIENE.md"
+      - "docs/AMPEL_POLICY_INPUTS.md"
       - "openspec/changes/ampel-security-hygiene/**"
       - ".github/workflows/ci_publish_complypack.yml"
       - ".github/workflows/reusable_publish_complypack.yml"

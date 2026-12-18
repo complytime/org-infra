@@ -10,9 +10,9 @@ between standalone and consolidated policy content.
 ## What Changes
 
 - Acceptance is offline policy correctness and documented future-use contracts,
-  not release or production consumption. Implement actual JSON where native field
-  semantics are defined, execute it with real Ampel, and track deployment
-  prerequisites separately.
+  not release or production consumption. Deliver all ten actual granular JSON
+  policies, execute each with real Ampel, and track deployment prerequisites
+  separately. A documented local fact contract can precede its collector.
 - Add security-hygiene granular policies for GitHub and GitLab, sharing one policy
   where the verifiable conditions are equivalent and using explicit platform
   suffixes where separate implementations are necessary.

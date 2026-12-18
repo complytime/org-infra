@@ -147,17 +147,17 @@ def main() -> int:
     mode.add_argument("--metadata", action="store_true")
     mode.add_argument("--matrix", action="store_true")
     mode.add_argument("--output", type=Path)
-    parser.add_argument("--changed-files", type=Path)
+    parser.add_argument("--changed-files-stdin", action="store_true")
     parser.add_argument("--require-release-ready", action="store_true")
     args = parser.parse_args()
     try:
         if args.require_release_ready:
             require_release_ready(args.pack)
         if args.matrix:
-            paths = args.changed_files.read_text().splitlines() if args.changed_files else None
+            paths = sys.stdin.read().splitlines() if args.changed_files_stdin else None
             result = publication_matrix(args.pack, paths)
-        elif args.changed_files:
-            raise ValueError("--changed-files requires --matrix")
+        elif args.changed_files_stdin:
+            raise ValueError("--changed-files-stdin requires --matrix")
         else:
             result = (
                 metadata(args.pack) if args.metadata else assemble(ROOT, args.pack, args.output)

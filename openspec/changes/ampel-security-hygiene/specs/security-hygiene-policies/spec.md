@@ -7,12 +7,11 @@ mistaking incomplete evidence for healthy credentials, members, or pipelines.
 
 ### Requirement: Offline policy readiness is distinct from deployment
 
-Offline implementation SHALL evaluate canonical policy JSON with real Ampel
-against versioned input contracts retaining the relevant native API fields.
-Permission documentation SHALL cite versioned upstream sources without requiring
-live audit credentials. Local predicate identifiers SHALL be distinguished from
-built-in collector specifications. Undefined evidence semantics SHALL remain
-documented deferred work.
+Offline implementation SHALL deliver all ten canonical JSON policies with
+real-Ampel behavioral tests and versioned native-field or mapped-fact contracts.
+Permission documentation SHALL cite versioned sources without requiring live
+credentials. Local identifiers SHALL NOT imply built-in collectors. Documenting
+a collector dependency SHALL NOT substitute for a working policy.
 
 #### Scenario: Policy is validated before collection exists
 
@@ -23,6 +22,11 @@ documented deferred work.
 
 - **WHEN** integration characterization identifies missing-evidence coverage limitations
 - **THEN** those limitations SHALL remain explicit prerequisites for later release and consumption rather than block offline authoring
+
+#### Scenario: A native API does not expose a required fact
+
+- **WHEN** a policy requires issuer lifecycle, correlated enrollment, or effective authorization facts unavailable from one native response
+- **THEN** its versioned local input contract SHALL define those authoritative facts and identify the collection limitation without claiming native support or deferring the actual policy
 
 ### Requirement: Platform-neutral objectives and unique policy identities
 

@@ -1,0 +1,26 @@
+{
+  "id": "restrict-workflow-token-permissions-github",
+  "when": {
+    "expression": "predicates.exists(p, p.predicate_type == 'https://github.com/complytime/org-infra/attestations/github/workflow-token-permissions/v1')"
+  },
+  "meta": {
+    "description": "Apply the conservative read-only-v1 baseline to resolved GITHUB_TOKEN permissions for every job, including workflow/job overrides and reusable workflows. Does not assess separate secrets, PATs, or OIDC trust.",
+    "controls": [
+      {"framework": "repository-security-hygiene", "class": "pipeline-security", "id": "pipeline-token-access"}
+    ]
+  },
+  "tenets": [
+    {
+      "id": "01",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.collection) && type(d.collection) == map && has(d.collection.quality) && d.collection.quality == 'complete' && has(d.collection.http_status) && d.collection.http_status == 200 && has(d.collection.pagination_complete) && d.collection.pagination_complete == true && has(d.collection.coverage) && type(d.collection.coverage) == map && ['defaults', 'workflows', 'jobs', 'reusable_workflows'].all(s, s in d.collection.coverage && d.collection.coverage[s] == true) && has(d.values) && type(d.values) == list && d.values.all(j, type(j) == map && has(j.workflow) && type(j.workflow) == string && j.workflow != '' && has(j.job) && type(j.job) == string && j.job != '' && has(j.permissions) && type(j.permissions) == map && j.permissions.all(resource, type(j.permissions[resource]) == string && j.permissions[resource] in ['none', 'read'] && (resource != 'id-token' || j.permissions[resource] == 'none')))))",
+      "predicates": {
+        "types": ["https://github.com/complytime/org-infra/attestations/github/workflow-token-permissions/v1"]
+      },
+      "assessment": {"message": "All resolved job GITHUB_TOKEN permissions satisfy read-only-v1: read/none only, with no OIDC token issuance."},
+      "error": {
+        "message": "Effective workflow-token evidence is incomplete or exceeds read-only-v1.",
+        "guidance": "Supply resolved permissions covering defaults, workflow/job overrides, and reusable workflows. Remove write/admin grants and id-token issuance for this baseline. Workloads requiring writes need a separately reviewed policy, not a claim that read-only defaults constrain overrides."
+      }
+    }
+  ]
+}

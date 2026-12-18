@@ -1,0 +1,41 @@
+{
+  "id": "require-token-expiration",
+  "when": {
+    "expression": "predicates.exists(p, p.predicate_type == 'https://github.com/complytime/org-infra/attestations/github/token-lifecycle/v1' || p.predicate_type == 'https://github.com/complytime/org-infra/attestations/gitlab/token-lifecycle/v1')"
+  },
+  "meta": {
+    "description": "Require known finite future expiration for active long-lived tokens. The local v1 contract uses UTC instants; a collector must resolve issuer-specific date-only boundaries explicitly.",
+    "controls": [
+      {"framework": "repository-security-hygiene", "class": "credential-lifecycle", "id": "token-expiration"}
+    ]
+  },
+  "tenets": [
+    {
+      "id": "01",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.collection) && type(d.collection) == map && has(d.collection.quality) && d.collection.quality == 'complete' && has(d.collection.http_status) && d.collection.http_status == 200 && has(d.collection.pagination_complete) && d.collection.pagination_complete == true && has(d.evaluation_time) && type(d.evaluation_time) == string && d.evaluation_time.endsWith('Z') && has(d.values) && type(d.values) == list && d.values.all(k, type(k) == map && has(k.active) && type(k.active) == bool && has(k.revoked) && type(k.revoked) == bool && !(k.active && k.revoked) && (!k.active || (has(k.expires_at) && type(k.expires_at) == string && k.expires_at.endsWith('Z') && has(k.expires_at_source) && k.expires_at_source == 'issuer' && timestamp(k.expires_at) > timestamp(d.evaluation_time))))))",
+      "predicates": {
+        "types": [
+          "https://github.com/complytime/org-infra/attestations/github/token-lifecycle/v1",
+          "https://github.com/complytime/org-infra/attestations/gitlab/token-lifecycle/v1"
+        ]
+      },
+      "assessment": {"message": "Every active token has an issuer-authoritative finite expiration after the recorded evaluation time."},
+      "error": {
+        "message": "Active token expiration is missing, non-expiring, expired, or inconsistent.",
+        "guidance": "Obtain issuer-authoritative expiration evidence. Replace non-expiring tokens with finite-lived credentials, migrate and validate consumers, and revoke the replaced tokens. Resolve date-only expiration using the issuer's documented boundary before supplying a UTC instant."
+      }
+    },
+    {
+      "id": "02",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.evaluation_time) && type(d.evaluation_time) == string && d.evaluation_time.endsWith('Z') && [timestamp(d.evaluation_time)].all(now, has(d.values) && type(d.values) == list && d.values.all(k, type(k) == map && ((!has(k.active) || k.active != true) || (['created_at', 'last_used_at', 'expires_at'].all(field, !(field in k) || k[field] == null || (type(k[field]) == string && k[field].endsWith('Z') && (field == 'expires_at' ? timestamp(k[field]) > now : timestamp(k[field]) <= now))) && (!has(k.created_at) || k.created_at == null || !has(k.last_used_at) || k.last_used_at == null || timestamp(k.created_at) <= timestamp(k.last_used_at))))))))",
+      "predicates": {
+        "types": [
+          "https://github.com/complytime/org-infra/attestations/github/token-lifecycle/v1",
+          "https://github.com/complytime/org-infra/attestations/gitlab/token-lifecycle/v1"
+        ]
+      },
+      "assessment": {"message": "The evaluation instant and supplied active-token timestamps are consistent."},
+      "error": {"message": "Evaluation time or supplied active-token lifecycle facts are invalid or inconsistent.", "guidance": "Supply an explicit UTC evaluation instant and authoritative lifecycle facts. Active tokens must not be expired, created in the future, or used before issuance."}
+    }
+  ]
+}

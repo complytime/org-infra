@@ -281,7 +281,10 @@ def _validate_inventory(paths: list[Path]) -> None:
                 platforms = {
                     platform
                     for platform in ("github", "gitlab")
-                    if any(f"/specs/{platform}/" in url for url in predicate_types)
+                    if any(
+                        re.search(rf"/(?:specs|attestations)/{platform}/", url)
+                        for url in predicate_types
+                    )
                 }
                 if len(platforms) == 1 and not identity.endswith("-" + next(iter(platforms))):
                     raise ValueError("single-platform hygiene ID requires platform suffix")
@@ -300,6 +303,25 @@ class TestPolicyInventory:
         assert len(list(POLICY_DIR.glob("*.json"))) == 5
         assert paths
         _validate_inventory(paths)
+
+    @pytest.mark.parametrize("contract_kind", ["specs", "attestations"])
+    @pytest.mark.parametrize("platform", ["github", "gitlab"])
+    @pytest.mark.parametrize("correct_suffix", [True, False])
+    def test_native_and_local_contract_platform_suffixes(
+        self, contract_kind: str, platform: str, correct_suffix: bool, tmp_path: Path
+    ) -> None:
+        domain = tmp_path / "security-hygiene"
+        domain.mkdir()
+        suffix = platform if correct_suffix else ("gitlab" if platform == "github" else "github")
+        policy = _make_policy([f"https://example.invalid/{contract_kind}/{platform}/input/v1"])
+        policy["id"] = f"test-{suffix}"
+        path = domain / f"{policy['id']}.json"
+        path.write_text(json.dumps(policy))
+        if correct_suffix:
+            _validate_inventory([path])
+        else:
+            with pytest.raises(ValueError, match="platform suffix"):
+                _validate_inventory([path])
 
     @pytest.mark.parametrize("failure", ["duplicate", "missing-guard", "malformed", "suffix"])
     def test_invalid_inventory_fails(self, failure: str, tmp_path: Path) -> None:

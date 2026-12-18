@@ -1,17 +1,20 @@
 # Ampel Security Hygiene
 
 This document tracks policy correctness separately from deployment readiness.
-The read-only deploy-key policy is implemented and tested offline against a
-documented versioned input contract. Other candidates remain deferred where
-evidence semantics are undefined. No new registry artifact has been released.
+All ten granular hygiene policies are implemented and tested offline with real
+Ampel against documented versioned input contracts. Find the actual files in
+[compliance/ampel/security-hygiene/README.md](../compliance/ampel/security-hygiene/README.md)
+and the exact input schemas in
+[docs/AMPEL_POLICY_INPUTS.md](AMPEL_POLICY_INPUTS.md).
+No new registry artifact has been released.
 
 ## Implementation checkpoint
 
-The candidate inventory, synthetic behavioral tests, host/provider integration
-POC, policy inventory checks, canonical assembly, and release-gated publication
-chain are implemented. The actual
-[compliance/ampel/security-hygiene/require-read-only-deploy-keys.json](../compliance/ampel/security-hygiene/require-read-only-deploy-keys.json)
-passes real Ampel tests using representative native API fields for both platforms.
+The ten canonical JSON policies, real-evaluator behavioral tests, host/provider
+integration POC, inventory checks, canonical assembly, and release-gated
+publication chain are implemented. The deploy-key access policy retains native
+API fields. Lifecycle, correlated member-MFA, and effective pipeline-access
+contracts explicitly define facts for later trusted producers, not built-in APIs.
 Live collection, production consumption, and publication are follow-up work, not
 conditions for completing offline policy validation.
 
@@ -54,7 +57,7 @@ predicate skip.
 | Deliberately remove one finding from the real evaluator result | Required ID gets `all checks passed` and an evidence reference; overall log is `Passed` |
 | Actual assembled deploy-key policy, either platform | Read-only evidence passes; enabled write access fails; its requirement ID and evidence survive Generate/Scan/reporting |
 
-The last case is **fault injection**, not evidence that Ampel naturally omits a
+The deliberately removed finding is **fault injection**, not evidence that Ampel naturally omits a
 finding. `Generate` retains matched policy IDs only; the POC supplies both matching
 IDs. `Scan` separately treats an all-skipped result as an operational error.
 Neither that protection nor a mixed pass/skip aggregate proves required coverage.
@@ -91,30 +94,34 @@ are explicitly synthetic. Their `example.invalid` predicate is a harness probe,
 not a built-in Snappy contract. The probe rejects denied/redacted/stale/truncated/
 missing quality labels, checks read-only values, and distinguishes a wrong
 predicate from an empty complete inventory. Unknown and confirmed-never-used
-usage states are recorded separately. Additional test-only CEL probes evaluate
-90-/30-day boundaries, never-used grace, malformed/future timestamps, unknown
-usage, and expiration against the recorded UTC instant. These proposals are not
-native issuer contracts. Freshness labels do not prove a collector enforces freshness.
+usage states are recorded separately. The additional canonical-policy suite
+in [tests/test_ampel_granular_policies.py](../tests/test_ampel_granular_policies.py)
+tests all nine other actual files, including 90-/30-day boundaries, never-used
+grace, malformed/future timestamps, unknown usage, MFA scope, effective pipeline
+permissions, and each policy's result through the pinned host/provider.
+Synthetic harness probes do not substitute for these actual-file tests.
+Freshness labels do not prove a collector enforces freshness.
 
-## Candidate inventory and control mappings
+## Implemented inventory and control mappings
 
 Every candidate uses framework `repository-security-hygiene`. The class and
 control columns define proposed domain mappings, not external framework
-certifications. Policy IDs are reserved for direct Gemara requirement-ID matching;
-an ID in this table does not imply that a corresponding JSON file exists.
+certifications. Every ID below has a matching canonical JSON file, suitable
+for direct Gemara requirement-ID matching. All are offline-validated; none of
+the new identities is publication-enabled.
 
 | Policy ID | Class | Control | Candidate scope | Readiness and dependency |
 | --- | --- | --- | --- | --- |
-| `require-token-max-age` | `credential-lifecycle` | `token-max-age` | Active long-lived tokens on GitHub and GitLab | Blocked: authoritative issuance contract by token class, evaluation-time injection, and provider coverage gate |
-| `restrict-inactive-tokens` | `credential-lifecycle` | `token-inactivity` | Active long-lived tokens on GitHub and GitLab | Blocked: authoritative last-use and never-used semantics, time injection, and provider coverage gate |
-| `require-token-expiration` | `credential-lifecycle` | `token-expiration` | Active long-lived tokens on GitHub and GitLab | Blocked: issuer-specific expiry semantics and provider coverage gate |
+| `require-token-max-age` | `credential-lifecycle` | `token-max-age` | Active long-lived tokens on GitHub and GitLab | Implemented: local issuer-fact contract; native issuance sources must be established per token class before consumption |
+| `restrict-inactive-tokens` | `credential-lifecycle` | `token-inactivity` | Active long-lived tokens on GitHub and GitLab | Implemented: known-use/confirmed-never-used contract and explicit evaluation time; native usage sources remain a consumption prerequisite |
+| `require-token-expiration` | `credential-lifecycle` | `token-expiration` | Active long-lived tokens on GitHub and GitLab | Implemented: issuer-authoritative finite UTC expiry; producer must resolve native date-only boundaries |
 | `require-read-only-deploy-keys` | `credential-access` | `deploy-key-read-only` | Enabled repository/project deploy keys on both platforms | Implemented/offline-validated against local v1 contracts retaining native fields; collection, coverage enforcement, and release deferred |
-| `require-deploy-key-max-age` | `credential-lifecycle` | `deploy-key-max-age` | Enabled repository/project deploy keys on both platforms | Blocked: authoritative registration timestamp, time injection, and provider coverage gate |
-| `restrict-inactive-deploy-keys` | `credential-lifecycle` | `deploy-key-inactivity` | Enabled repository/project deploy keys on both platforms | Blocked: authoritative last-use contract, time injection, and provider coverage gate |
-| `require-member-mfa-github` | `member-authentication` | `member-mfa` | All humans with granted GitHub repository access | Blocked: complete direct/inherited/external access correlation, authorized MFA visibility, and provider coverage gate |
-| `require-member-mfa-gitlab` | `member-authentication` | `member-mfa` | All humans with granted GitLab project access | Blocked: project-direct/inherited/invited-group access correlation, authorized MFA visibility, and provider coverage gate |
-| `restrict-workflow-token-permissions-github` | `pipeline-security` | `pipeline-token-access` | Effective GitHub workflow and job token permissions | Blocked: approved permissions baseline, scanner evidence including overrides, and provider coverage gate |
-| `restrict-ci-job-token-access-gitlab` | `pipeline-security` | `pipeline-token-access` | Effective GitLab CI job-token authorization | Blocked: approved access baseline, effective scope/allowlist evidence, and provider coverage gate |
+| `require-deploy-key-max-age` | `credential-lifecycle` | `deploy-key-max-age` | Enabled repository/project deploy keys on both platforms | Implemented: registration-fact contract and explicit evaluation time; producer required |
+| `restrict-inactive-deploy-keys` | `credential-lifecycle` | `deploy-key-inactivity` | Enabled repository/project deploy keys on both platforms | Implemented: known-use/confirmed-never-used registration grace; authoritative usage source required |
+| `require-member-mfa-github` | `member-authentication` | `member-mfa` | All humans with granted GitHub repository access | Implemented: complete correlated access and enrollment contract; authorized correlation remains consumption work |
+| `require-member-mfa-gitlab` | `member-authentication` | `member-mfa` | All humans with granted GitLab project access | Implemented: complete correlated access and account MFA contract; authorized correlation remains consumption work |
+| `restrict-workflow-token-permissions-github` | `pipeline-security` | `pipeline-token-access` | Effective GitHub workflow and job token permissions | Implemented: fixed read-only-v1 baseline, including overrides/reusable workflows; effective-permission producer required |
+| `restrict-ci-job-token-access-gitlab` | `pipeline-security` | `pipeline-token-access` | Effective GitLab CI job-token authorization | Implemented: subset of independently authorized grants/scopes; complete effective-access producer and approved baseline required |
 
 ## Platform and offering readiness
 
@@ -123,9 +130,9 @@ GitLab readiness obligations. Shared identity never implies equal API coverage.
 
 | Platform/offering | Version/API support | Candidate coverage | Status |
 | --- | --- | --- | --- |
-| GitHub.com | No live API collection tested | Deploy-key v1 local contract retains documented native fields; other candidates deferred | Offline policy validation only; no production support claim |
+| GitHub.com | No live API collection tested | Native-field deploy-key access and explicit local lifecycle/member/workflow contracts | Offline policy validation only; no production support claim |
 | GitHub Enterprise Server | GHES 3.16 documented deploy-key fields covered offline; no server tested | Read-only deploy-key condition has positive/negative fixtures | Deployment/version compatibility remains a follow-up |
-| GitLab.com | No live API collection tested | Deploy-key v1 local contract retains documented native fields; other candidates deferred | Offline policy validation only; no production support claim |
+| GitLab.com | No live API collection tested | Native-field deploy-key access and explicit local lifecycle/member/job-token contracts | Offline policy validation only; no production support claim |
 | GitLab Self-Managed/Dedicated | GitLab 18.6 documented deploy-key fields covered offline; no instance/tier tested | Read-only deploy-key condition has positive/negative fixtures | Deployment/version compatibility remains a follow-up |
 
 No live audit permissions have been tested or are required for this offline scope.
@@ -187,26 +194,29 @@ completeness signals need explicit verified contracts; none is assumed here.
 Wrong-platform evidence neither proves compliance nor creates a violation for
 the other platform.
 
-Time-based fixtures must record an explicit UTC evaluation instant. The proposed
+Time-based fixtures must record an explicit UTC evaluation instant. The implemented
 baseline is at most 90 elapsed days for age and at most 30 elapsed days for
 inactivity; equality passes. Apply the 30-day provisioning grace only to
 authoritatively confirmed never-used credentials with known issuance time.
 Unknown/null last use is not confirmed never-used. Reject future issuance/use,
 malformed timestamps, and inconsistent active/expired states. Date-only expiry
-requires issuer-defined boundary semantics. Production evaluation-time injection
-has not yet been verified.
+requires issuer-defined boundary semantics. The canonical policies read
+`evaluation_time` from the local contract. Production collection and transport
+of that field have not been verified.
 
 Evidence must exclude token values, private keys, and other usable secrets.
 Member and credential findings are sensitive; use synthetic identities in
 fixtures and public examples.
 
-## Member and pipeline candidate outcomes
+## Member and pipeline implementation boundaries
 
-Tasks 4.1–4.4 take their explicit **document-the-blocker** path; no corresponding
-JSON policy is created. These are separate prerequisites, not a request to add
-collectors, scanners, or provider features inside this repository:
+Tasks 4.1–4.4 now deliver actual JSON and real-evaluator tests. The complete
+local contracts are defined in
+[docs/AMPEL_POLICY_INPUTS.md](AMPEL_POLICY_INPUTS.md).
+These remain collection/consumption prerequisites, not blockers to retaining
+the working policies or requests to implement collectors in this repository:
 
-| Candidate | Required follow-up before policy authoring/release |
+| Policy | Required follow-up before release/consumption |
 | --- | --- |
 | `require-member-mfa-github` | Establish complete direct, team/inherited, and outside-collaborator access correlation plus authorized enrollment visibility. Then verify missing/hidden MFA and partial inventories cannot become compliance. |
 | `require-member-mfa-gitlab` | Establish complete project-direct, inherited, and invited-group access correlation plus authorized enrollment visibility for each offering/version. Parent-group membership alone is not complete project coverage. |
@@ -285,8 +295,8 @@ provider-visible negative tests pass. Existing branch-protection content remains
 unchanged. No collector/provider implementation changes, compliance workflow
 changes, registry mutations, or downstream rollout were performed.
 
-The read-only deploy-key JSON is offline-validated; the other credential
-candidates retain documented evidence dependencies. Offline correctness is the
+All ten canonical JSON files are offline-validated against their defined inputs;
+native collection dependencies remain documented separately. Offline correctness is the
 acceptance boundary for this change. Complete collection and provider coverage
 work before enabling hygiene/consolidated releases or production consumption.
 No live permission test, provider fix, or registry publication is needed merely
@@ -322,7 +332,7 @@ compliance/ampel/
 |             +-------------> repository-security pack (proposed union)
 |             |
 `-- security-hygiene/*.json -> security-hygiene pack (local content; unreleased)
-    require-read-only-deploy-keys.json
+    ten granular JSON files (see the directory README and input reference)
 ```
 
 | Selection | Complypack ID | Proposed/existing image on GHCR and Quay |
@@ -356,7 +366,7 @@ symlinked, or canonical-source output paths. Supporting documents, test fixtures
 and collector specs outside canonical policy JSON files are not included.
 
 Local assembly now succeeds for all three selections: five branch-protection
-policies, one offline-validated hygiene policy, and their six-policy union.
+policies, ten offline-validated hygiene policies, and their fifteen-policy union.
 Exact-byte tests cover both the real inventory and isolated synthetic domains.
 Assembly success does not enable publication; the independent release gate still
 blocks both new identities. Empty domains and incomplete unions remain errors.
@@ -479,8 +489,8 @@ they must be reconciled with actual released policy IDs before adoption.
 
 These diagrams show future Gemara adoption, not released hygiene content.
 The shared and suffixed identities match the candidate inventory above.
-Branch-protection and read-only deploy-key granular policies exist; MFA policy
-identities remain proposed.
+All displayed granular Ampel policies exist. The corresponding Gemara catalogs
+and policy entry points remain proposed adoption work.
 
 ```text
 Catalog: repo-branch-protection (existing objectives)

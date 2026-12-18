@@ -51,20 +51,20 @@ Local input-contract identifiers must not be advertised as built-in Snappy specs
 ## 3. Implement Credential Policy Steps with Their Tests
 
 - [x] 3.1 Create
-  `compliance/ampel/security-hygiene/require-token-max-age.json` for evidence-ready
-  combinations, or record unsupported combinations in
-  `docs/AMPEL_SECURITY_HYGIENE.md`; extend
-  `tests/test_ampel_security_hygiene.py` with 90-day, older, malformed, future-date,
+  `compliance/ampel/security-hygiene/require-token-max-age.json` against the local
+  issuer-fact contract; record unsupported native collection combinations in
+  `docs/AMPEL_POLICY_INPUTS.md`; extend
+  `tests/test_ampel_granular_policies.py` with 90-day, older, malformed, future-date,
   and unsupported-timestamp cases; verify all advertised combinations pass the
   behavioral suite.
 - [x] 3.2 Create
   `compliance/ampel/security-hygiene/restrict-inactive-tokens.json` for
-  evidence-ready combinations; extend `tests/test_ampel_security_hygiene.py` with
+  the local usage-fact contract; extend `tests/test_ampel_granular_policies.py` with
   30-day boundaries, confirmed never-used grace, ambiguous null, and inactive
   credential cases; verify unknown values never become confirmed usage.
 - [x] 3.3 Create
   `compliance/ampel/security-hygiene/require-token-expiration.json` for
-  evidence-ready combinations; extend `tests/test_ampel_security_hygiene.py` with
+  the local issuer-expiry contract; extend `tests/test_ampel_granular_policies.py` with
   finite, non-expiring, hidden, date-only, and inconsistent-expiry cases; verify
   the documented issuer boundary is preserved.
 - [x] 3.4 Create
@@ -75,41 +75,40 @@ Local input-contract identifiers must not be advertised as built-in Snappy specs
   contracts retaining native fields, without implying a built-in collector.
 - [x] 3.5 Create
   `compliance/ampel/security-hygiene/require-deploy-key-max-age.json` and
-  `compliance/ampel/security-hygiene/restrict-inactive-deploy-keys.json` only for
-  evidence-ready combinations; extend `tests/test_ampel_security_hygiene.py` with
+  `compliance/ampel/security-hygiene/restrict-inactive-deploy-keys.json` against
+  local registration/use contracts; extend `tests/test_ampel_granular_policies.py` with
   registration-age and last-use boundary cases; verify guidance distinguishes
   registration age from private-key generation and rotation from revocation.
 - [x] 3.6 Update `docs/AMPEL_SECURITY_HYGIENE.md` with implemented credential IDs,
   threshold authority, remediation guidance, and explicit blocked rows; verify
-  every created JSON file has tested versioned input contracts retaining native
-  fields and no unsupported collection or deployment claims.
+  every created JSON file has tested versioned native-field or explicitly mapped
+  fact contracts and no unsupported collection or deployment claims.
 
 ## 4. Implement Member and Pipeline Policy Steps with Their Tests
 
 - [x] 4.1 Create
-  `compliance/ampel/security-hygiene/require-member-mfa-github.json` only after
-  complete granted-access coverage is established; extend
-  `tests/test_ampel_security_hygiene.py` with inherited/direct/outside-collaborator,
+  `compliance/ampel/security-hygiene/require-member-mfa-github.json` against a
+  complete granted-access/enrollment input contract; extend
+  `tests/test_ampel_granular_policies.py` with inherited/direct/outside-collaborator,
   explicit bot, human-service-account, missing-field, and truncated-inventory
-  cases; otherwise record the blocker in `docs/AMPEL_SECURITY_HYGIENE.md`.
+  cases; record native collection limitations separately.
 - [x] 4.2 Create
-  `compliance/ampel/security-hygiene/require-member-mfa-gitlab.json` only after the
-  corresponding GitLab access/MFA contract is established; extend
-  `tests/test_ampel_security_hygiene.py` with project-direct, inherited,
+  `compliance/ampel/security-hygiene/require-member-mfa-gitlab.json` against the
+  explicit GitLab access/MFA input contract; extend
+  `tests/test_ampel_granular_policies.py` with project-direct, inherited,
   invited-group, redacted-MFA, enforcement-grace, and SSO-without-assurance cases;
-  otherwise record the blocker in `docs/AMPEL_SECURITY_HYGIENE.md`.
+  record native collection limitations separately.
 - [x] 4.3 Create
   `compliance/ampel/security-hygiene/restrict-workflow-token-permissions-github.json`
-  only with a documented effective-permissions baseline; extend
-  `tests/test_ampel_security_hygiene.py` with compliant, job-override,
-  workflow-override, and default-only evidence cases; otherwise document the
-  missing scanner/evidence dependency in `docs/AMPEL_SECURITY_HYGIENE.md`.
+  with the documented fixed read-only-v1 effective-permissions baseline; extend
+  `tests/test_ampel_granular_policies.py` with compliant, job-override,
+  workflow-override, and default-only cases; document the later scanner dependency.
 - [x] 4.4 Create
   `compliance/ampel/security-hygiene/restrict-ci-job-token-access-gitlab.json`
-  only with a documented approved-access baseline; extend
-  `tests/test_ampel_security_hygiene.py` with compliant, excessive-scope,
-  permissive-allowlist, and unavailable-effective-setting cases; otherwise
-  document the dependency in `docs/AMPEL_SECURITY_HYGIENE.md`.
+  with an explicitly authorized-baseline input contract; extend
+  `tests/test_ampel_granular_policies.py` with compliant, excessive-scope,
+  permissive-allowlist, and unavailable-effective-setting cases; document later
+  baseline-authorization and collection dependencies.
 - [x] 4.5 Update `docs/AMPEL_SECURITY_HYGIENE.md` with MFA privacy, identity
   exclusions, pipeline coverage, and evidence gaps; verify it does not advertise
   parent-group membership as full repository coverage or enforcement as enrollment.
@@ -199,7 +198,22 @@ Local input-contract identifiers must not be advertised as built-in Snappy specs
   pre-existing archive prerequisite even though the proposed delta is valid.
 - Archive this change after implementation and required maintainer review.
 
-## Implementation checkpoint — revised offline scope
+## 9. Deliver the Complete Granular Inventory
+
+- [x] 9.1 Implement the nine remaining actual JSON policies and document local v1
+  issuer, registration/use, correlated MFA, and effective-permission contracts.
+  Missing collectors block consumption, not offline policy implementation.
+- [x] 9.2 Execute every new canonical JSON with real Ampel for both supported
+  platforms, threshold boundaries, insufficient evidence, mixed records, and
+  malformed/contradictory facts. Check each positive/negative result through the
+  production-pinned host/provider.
+- [x] 9.3 Replace unrestricted `--changed-files` file reads with explicit stdin,
+  update the publication caller, and add positive/negative CLI regression tests.
+- [x] 9.4 Validate the full ten-policy inventory, fifteen-policy union, lightweight
+  tests, lints, workflow checks, and strict OpenSpec validation. Reconcile all
+  documentation with actual files without publishing or rolling out consumption.
+
+## Implementation checkpoint — actual policies for later use
 
 - The user clarified that the objective is working policies for later use, not
   immediate release/consumption. The prior 30/33 status conflated offline
@@ -218,11 +232,12 @@ Local input-contract identifiers must not be advertised as built-in Snappy specs
   inside documented local v1 envelopes. They test the actual file and its
   assembled requirement-ID path through the pinned host/provider. These local
   identifiers are not built-in Snappy specs, and no collector is claimed.
-- Tasks 3.1–3.3, 3.5, and 4.1–4.4 retain the documented-dependency outcome.
-  Token/time probes are not additional implemented policies. MFA/pipeline
-  semantics and other credential collection contracts remain future work.
-- Local assembly contains five existing branch-protection policies, one
-  offline-validated hygiene policy, and their exact six-policy union. Both new
+- Tasks 3.1–3.3, 3.5, and 4.1–4.4 now deliver actual canonical JSON, not the
+  previous documented-dependency outcome. All ten policies have real-evaluator
+  tests; the nine added policies also have individual positive/negative
+  host/provider checks. Input contracts do not claim existing native collectors.
+- Local assembly contains five existing branch-protection policies, ten
+  offline-validated hygiene policies, and their exact fifteen-policy union. Both new
   release identities remain blocked independently of local assembly success.
 - The integration POC exercises released resolver, Generate/Scan, and report
   code with mocked collection. Missing-finding fault injection remains explicit;
@@ -232,10 +247,12 @@ Local input-contract identifiers must not be advertised as built-in Snappy specs
   policies, `sync-config.yml`, and `.complytime/complytime.yaml` are unchanged.
 - Archive remains subject to the pre-existing main-spec structure prerequisite
   and maintainer review. Offline task completion is not release approval.
-- Latest validation passed: `make lint`, `make test` (845 Python + 28 Node tests,
-  163 real-tool cases deselected), `make test-ampel` (259 tests), and strict
-  OpenSpec change validation. The 59 actual-policy/contract checks include
-  positive/negative pinned host/provider cases. Both new pack identities remain
+- Expanded validation passed: `make lint`, `make test` (869 Python and 28 Node
+  tests, 643 real-tool cases deselected), `make test-ampel` (763 tests),
+  `actionlint`, offline `zizmor`, and strict OpenSpec change validation.
+  The new actual-policy suite includes 28 individual positive/negative pinned
+  host/provider checks. Local-contract platform-suffix
+  recognition now has regression coverage. Both new pack identities remain
   publication-disabled.
 - Publication triggers now cover canonical policy JSON, the assembly helper, and
   the three publication workflow definitions only. Validation-only dependencies

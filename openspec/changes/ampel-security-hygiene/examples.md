@@ -49,8 +49,10 @@ intent; they do not automatically select collection specs or route execution.
 
 ## 2. Source Layout and Published Content
 
-The following is a target layout. Files blocked by an unfulfilled evidence
-contract are documented in the coverage matrix, not shipped as ready checks.
+The following policy files now exist and pass offline behavioral tests.
+The hygiene and union artifacts remain unreleased; native collection and
+consumption prerequisites are documented separately in
+[docs/AMPEL_POLICY_INPUTS.md](../../../docs/AMPEL_POLICY_INPUTS.md).
 
 ```text
 compliance/ampel/
