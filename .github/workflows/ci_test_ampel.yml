@@ -1,0 +1,55 @@
+# Local-only Ampel release gates: synthetic evidence, real evaluator/provider,
+# canonical pack assembly, and publication contracts. No registry credentials.
+name: Test Ampel Policy and Pack Gates
+
+on:
+  pull_request:
+    paths:
+      - "compliance/ampel/**"
+      - "scripts/assemble-ampel-complypack.py"
+      - "tests/test_ampel*"
+      - "tests/test_lint_policies.py"
+      - "tests/conftest.py"
+      - "tests/fixtures/ampel-security-hygiene/**"
+      - "docs/AMPEL_SECURITY_HYGIENE.md"
+      - "docs/AMPEL_POLICY_INPUTS.md"
+      - "openspec/changes/ampel-security-hygiene/**"
+      - ".github/workflows/ci_publish_complypack.yml"
+      - ".github/workflows/reusable_publish_complypack.yml"
+      - ".github/workflows/reusable_publish_ampel_pack.yml"
+      - ".github/workflows/reusable_compliance.yml"
+      - ".github/workflows/ci_test_ampel.yml"
+      - "Makefile"
+      - "requirements.txt"
+      - "pytest.ini"
+      - "ruff.toml"
+      - ".yamllint.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+      - name: Install pinned evaluator
+        run: make install-ampel
+      - name: Lint and run release-gate tests
+        run: |
+          make lint
+          PATH="$PWD/.venv/bin:$PATH" make test-ampel

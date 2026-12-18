@@ -1,0 +1,41 @@
+{
+  "id": "require-deploy-key-max-age",
+  "when": {
+    "expression": "predicates.exists(p, p.predicate_type == 'https://github.com/complytime/org-infra/attestations/github/deploy-key-lifecycle/v1' || p.predicate_type == 'https://github.com/complytime/org-infra/attestations/gitlab/deploy-key-lifecycle/v1')"
+  },
+  "meta": {
+    "description": "Require enabled deploy keys to have authoritative registration at most 90 elapsed days ago. Registration age is not private-key generation age.",
+    "controls": [
+      {"framework": "repository-security-hygiene", "class": "credential-lifecycle", "id": "deploy-key-max-age"}
+    ]
+  },
+  "tenets": [
+    {
+      "id": "01",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.collection) && type(d.collection) == map && has(d.collection.quality) && d.collection.quality == 'complete' && has(d.collection.http_status) && d.collection.http_status == 200 && has(d.collection.pagination_complete) && d.collection.pagination_complete == true && has(d.evaluation_time) && type(d.evaluation_time) == string && d.evaluation_time.endsWith('Z') && has(d.values) && type(d.values) == list && d.values.all(k, type(k) == map && has(k.enabled) && type(k.enabled) == bool && (!k.enabled || (has(k.created_at) && type(k.created_at) == string && k.created_at.endsWith('Z') && has(k.created_at_source) && k.created_at_source == 'registration' && timestamp(k.created_at) <= timestamp(d.evaluation_time) && timestamp(d.evaluation_time) - timestamp(k.created_at) <= duration('2160h'))))))",
+      "predicates": {
+        "types": [
+          "https://github.com/complytime/org-infra/attestations/github/deploy-key-lifecycle/v1",
+          "https://github.com/complytime/org-infra/attestations/gitlab/deploy-key-lifecycle/v1"
+        ]
+      },
+      "assessment": {"message": "Every enabled deploy key was registered at most 90 elapsed days before evaluation."},
+      "error": {
+        "message": "Deploy-key registration evidence is insufficient or exceeds 90 days.",
+        "guidance": "Obtain authoritative key-registration facts. Provision a replacement key, migrate and validate consumers, then remove the old repository/project association and revoke unused credentials. Do not describe registration age as proof of private-key generation or custody."
+      }
+    },
+    {
+      "id": "02",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.evaluation_time) && type(d.evaluation_time) == string && d.evaluation_time.endsWith('Z') && [timestamp(d.evaluation_time)].all(now, has(d.values) && type(d.values) == list && d.values.all(k, type(k) == map && ((!has(k.enabled) || k.enabled != true) || (['created_at', 'last_used_at'].all(field, !(field in k) || k[field] == null || (type(k[field]) == string && k[field].endsWith('Z') && timestamp(k[field]) <= now)) && (!has(k.created_at) || k.created_at == null || !has(k.last_used_at) || k.last_used_at == null || timestamp(k.created_at) <= timestamp(k.last_used_at))))))))",
+      "predicates": {
+        "types": [
+          "https://github.com/complytime/org-infra/attestations/github/deploy-key-lifecycle/v1",
+          "https://github.com/complytime/org-infra/attestations/gitlab/deploy-key-lifecycle/v1"
+        ]
+      },
+      "assessment": {"message": "The evaluation instant and supplied enabled-key timestamps are consistent."},
+      "error": {"message": "Evaluation time or supplied enabled-key lifecycle facts are invalid or inconsistent.", "guidance": "Supply an explicit UTC evaluation instant and authoritative registration/use facts. A key cannot be registered in the future or used before registration."}
+    }
+  ]
+}

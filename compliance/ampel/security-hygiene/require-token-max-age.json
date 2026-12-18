@@ -1,0 +1,41 @@
+{
+  "id": "require-token-max-age",
+  "when": {
+    "expression": "predicates.exists(p, p.predicate_type == 'https://github.com/complytime/org-infra/attestations/github/token-lifecycle/v1' || p.predicate_type == 'https://github.com/complytime/org-infra/attestations/gitlab/token-lifecycle/v1')"
+  },
+  "meta": {
+    "description": "Require active long-lived tokens to have authoritative issuance at most 90 elapsed days ago. Uses the local v1 lifecycle contract, not secret-storage or access-grant timestamps.",
+    "controls": [
+      {"framework": "repository-security-hygiene", "class": "credential-lifecycle", "id": "token-max-age"}
+    ]
+  },
+  "tenets": [
+    {
+      "id": "01",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.collection) && type(d.collection) == map && has(d.collection.quality) && d.collection.quality == 'complete' && has(d.collection.http_status) && d.collection.http_status == 200 && has(d.collection.pagination_complete) && d.collection.pagination_complete == true && has(d.evaluation_time) && type(d.evaluation_time) == string && d.evaluation_time.endsWith('Z') && has(d.values) && type(d.values) == list && d.values.all(k, type(k) == map && has(k.active) && type(k.active) == bool && has(k.revoked) && type(k.revoked) == bool && !(k.active && k.revoked) && (!k.active || (has(k.created_at) && type(k.created_at) == string && k.created_at.endsWith('Z') && has(k.created_at_source) && k.created_at_source == 'issuer' && timestamp(k.created_at) <= timestamp(d.evaluation_time) && timestamp(d.evaluation_time) - timestamp(k.created_at) <= duration('2160h'))))))",
+      "predicates": {
+        "types": [
+          "https://github.com/complytime/org-infra/attestations/github/token-lifecycle/v1",
+          "https://github.com/complytime/org-infra/attestations/gitlab/token-lifecycle/v1"
+        ]
+      },
+      "assessment": {"message": "Every active token was issued at most 90 elapsed days before the recorded evaluation time."},
+      "error": {
+        "message": "Token issuance evidence is insufficient, inconsistent, or exceeds 90 days.",
+        "guidance": "Obtain issuer-authoritative issuance evidence. Replace required old tokens, migrate and validate consumers, then revoke the old credentials. Access-grant and secret-update timestamps do not prove issuance or rotation."
+      }
+    },
+    {
+      "id": "02",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.evaluation_time) && type(d.evaluation_time) == string && d.evaluation_time.endsWith('Z') && [timestamp(d.evaluation_time)].all(now, has(d.values) && type(d.values) == list && d.values.all(k, type(k) == map && ((!has(k.active) || k.active != true) || (['created_at', 'last_used_at', 'expires_at'].all(field, !(field in k) || k[field] == null || (type(k[field]) == string && k[field].endsWith('Z') && (field == 'expires_at' ? timestamp(k[field]) > now : timestamp(k[field]) <= now))) && (!has(k.created_at) || k.created_at == null || !has(k.last_used_at) || k.last_used_at == null || timestamp(k.created_at) <= timestamp(k.last_used_at))))))))",
+      "predicates": {
+        "types": [
+          "https://github.com/complytime/org-infra/attestations/github/token-lifecycle/v1",
+          "https://github.com/complytime/org-infra/attestations/gitlab/token-lifecycle/v1"
+        ]
+      },
+      "assessment": {"message": "The evaluation instant and supplied active-token timestamps are consistent."},
+      "error": {"message": "Evaluation time or supplied active-token lifecycle facts are invalid or inconsistent.", "guidance": "Supply an explicit UTC evaluation instant and authoritative lifecycle facts. Active tokens must not be expired, created in the future, or used before issuance."}
+    }
+  ]
+}

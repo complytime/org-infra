@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: Apache-2.0
+# Test-only contracts, not native collector predicates or released policies.
+schema_version: 1
+baseline:
+  reference: openspec/changes/ampel-security-hygiene/design.md
+  max_age_days: 90
+  max_inactivity_days: 30
+evaluation_time: "2026-12-17T00:00:00Z"
+scope:
+  github: https://github.com/example/synthetic
+  gitlab: https://gitlab.com/example/synthetic
+predicate_type: https://example.invalid/ampel-security-hygiene/probe/v1
+readiness: fixture-only
+cases:
+  - id: complete-inventory
+    quality: complete
+    usage: known
+    values:
+      - id: synthetic-key
+        read_only: true
+    expected: PASS
+  - id: write-enabled
+    quality: complete
+    usage: known
+    values:
+      - id: synthetic-key
+        read_only: false
+    expected: FAIL
+  - id: complete-empty
+    quality: complete
+    usage: not-applicable
+    values: []
+    expected: PASS
+  - id: unknown-usage
+    quality: complete
+    usage: unknown
+    values: []
+    expected: PASS
+  - id: confirmed-never-used
+    quality: complete
+    usage: never-used
+    values: []
+    expected: PASS
+  - id: denied
+    quality: denied
+    usage: unknown
+    values: []
+    expected: FAIL
+  - id: redacted
+    quality: redacted
+    usage: unknown
+    values: []
+    expected: FAIL
+  - id: stale
+    quality: stale
+    usage: unknown
+    values: []
+    expected: FAIL
+  - id: truncated
+    quality: truncated
+    usage: unknown
+    values: []
+    expected: FAIL
+  - id: missing
+    quality: missing
+    usage: unknown
+    values: []
+    expected: FAIL
+  - id: wrong-predicate
+    quality: complete
+    usage: unknown
+    values: []
+    predicate_type: https://example.invalid/unrelated/v1
+    expected: SKIP

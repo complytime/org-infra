@@ -1,6 +1,8 @@
-# Publish Complypack — Ampel Branch Protection
+# Publish Complypack — Canonical Ampel Packs
 # ==============================================
-# Dual-registry publish pipeline for the Ampel branch-protection complypack.
+# Dual-registry release chains for affected standalone packs and their union.
+# Each matrix entry calls an isolated reusable chain; digests never cross entries.
+# New hygiene identities fail closed until their evidence release gates pass.
 #
 # Architecture: Rebuild Model
 # ---------------------------
@@ -31,19 +33,35 @@
 # promote_quay=true from a tag ref instead. App token automation for
 # release-triggered promotion is a follow-up.
 
-name: Publish Complypack (Ampel Branch Protection)
+name: Publish Complypack (Ampel)
 
 on:
   push:
     branches:
       - main
+    # Validation-only dependencies belong in ci_test_ampel.yml, not publication.
     paths:
-      - "compliance/ampel/branch-protection/**"
+      - "compliance/ampel/branch-protection/*.json"
+      - "compliance/ampel/security-hygiene/*.json"
+      - ".github/workflows/ci_publish_complypack.yml"
+      - ".github/workflows/reusable_publish_complypack.yml"
+      - ".github/workflows/reusable_publish_ampel_pack.yml"
+      - "scripts/assemble-ampel-complypack.py"
   # Release-triggered promotion removed — use
   # workflow_dispatch with promote_quay=true from a tag ref instead.
   # See non-goal: App token automation is a follow-up.
   workflow_dispatch:
     inputs:
+      ampel_pack:
+        description: "Select one canonical pack, or all; new identities remain release-gated"
+        required: false
+        type: choice
+        default: branch-protection
+        options:
+          - branch-protection
+          - security-hygiene
+          - repository-security
+          - all
       tag_override:
         description: "Custom tag (leave empty for default sha-<commit>)"
         required: false
@@ -68,20 +86,49 @@ permissions:
   attestations: none
   actions: none
 
-concurrency:
-  group: ci-complypack-ampel-bp-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
-
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       tag: ${{ steps.compute.outputs.tag }}
       complypack_version: ${{ steps.compute.outputs.complypack_version }}
       generate_attestations: ${{ steps.compute.outputs.generate_attestations }}
       release_tag: ${{ steps.compute.outputs.release_tag }}
+      matrix: ${{ steps.select.outputs.matrix }}
+      has_packs: ${{ steps.select.outputs.has_packs }}
     steps:
+      - name: Checkout source and history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select affected or requested packs
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PACK_SELECTION: ${{ inputs.ampel_pack || 'branch-protection' }}
+          BEFORE_SHA: ${{ github.event.before }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == push ]]; then
+            [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]]
+            if [[ "$BEFORE_SHA" == 0000000000000000000000000000000000000000 ]]; then
+              git ls-tree -r --name-only "$SOURCE_SHA" > "$RUNNER_TEMP/changed-files"
+            else
+              git diff --name-only "$BEFORE_SHA" "$SOURCE_SHA" -- > "$RUNNER_TEMP/changed-files"
+            fi
+            matrix=$(python3 scripts/assemble-ampel-complypack.py --pack all \
+              --matrix --changed-files-stdin < "$RUNNER_TEMP/changed-files")
+          else
+            matrix=$(python3 scripts/assemble-ampel-complypack.py \
+              --pack "$PACK_SELECTION" --matrix)
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "has_packs=$(jq '.include | length > 0' <<< "$matrix")" >> "$GITHUB_OUTPUT"
       - name: Compute publish parameters
         id: compute
         env:
@@ -111,6 +158,14 @@ jobs:
             ATTESTATIONS="auto"
             DEST_TAG=""
           fi
+          if [[ ! "$TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
+            echo "::error::Invalid source tag"
+            exit 1
+          fi
+          if [[ -n "$DEST_TAG" && ! "$DEST_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]]; then
+            echo "::error::Quay promotion requires an immutable version tag"
+            exit 1
+          fi
           {
             echo "tag=${TAG}"
             echo "complypack_version=${VERSION}"
@@ -118,71 +173,27 @@ jobs:
             echo "release_tag=${DEST_TAG}"
           } >> "$GITHUB_OUTPUT"
 
-  publish-ghcr:
+  release-packs:
     needs: [prepare]
-    # Runs for both push and workflow_dispatch (including promote_quay=true).
-    # The promote path intentionally rebuilds and publishes to GHCR first —
-    # the promote-quay job then copies this freshly-built artifact to Quay.
-    if: >-
-      github.event_name == 'push'
-      || github.event_name == 'workflow_dispatch'
-    uses: ./.github/workflows/reusable_publish_complypack.yml
+    if: needs.prepare.outputs.has_packs == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    uses: ./.github/workflows/reusable_publish_ampel_pack.yml
     permissions:
       contents: read
       packages: write
       id-token: write
       attestations: write
     with:
-      content_path: compliance/ampel/branch-protection
-      image_name: complytime/complypack-ampel-branch-protection
+      ampel_pack: ${{ matrix.ampel_pack }}
+      image_name: ${{ matrix.image_name }}
       tag: ${{ needs.prepare.outputs.tag }}
-      evaluator_id: ampel
-      complypack_id: io.complytime.ampel-branch-protection
+      complypack_id: ${{ matrix.complypack_id }}
       complypack_version: ${{ needs.prepare.outputs.complypack_version }}
-      go_version: "1.26"
-      complypack_cli_ref: "v0.1.0"
-      tag_latest: true
       generate_attestations: ${{ needs.prepare.outputs.generate_attestations }}
-
-  sign-ghcr:
-    needs: [publish-ghcr]
-    if: >-
-      always()
-      && needs.publish-ghcr.result == 'success'
-      && needs.publish-ghcr.outputs.image != ''
-      && needs.publish-ghcr.outputs.digest != ''
-    uses: ./.github/workflows/reusable_sign_and_verify.yml
-    permissions:
-      packages: write
-      id-token: write
-    with:
-      image_name: ${{ needs.publish-ghcr.outputs.image }}
-      digest: ${{ needs.publish-ghcr.outputs.digest }}
-      allowed_identity_regex: https://github.com/complytime/org-infra(/.*)?
-      verify_vuln: false
-
-  promote-quay:
-    needs: [prepare, sign-ghcr]
-    if: >-
-      always()
-      && needs.sign-ghcr.result == 'success'
-      && github.event_name == 'workflow_dispatch'
-      && inputs.promote_quay
-    uses: ./.github/workflows/reusable_publish_quay.yml
-    permissions:
-      packages: read
-      id-token: write
-    with:
-      source_registry: ghcr.io
-      source_image: complytime/complypack-ampel-branch-protection
-      source_tag: ${{ needs.prepare.outputs.tag }}
-      dest_registry: quay.io
-      dest_image: complytime/complypack-ampel-branch-protection
-      dest_tag: ${{ needs.prepare.outputs.release_tag }}
-      allowed_identity_regex: https://github.com/complytime/org-infra(/.*)?
-      fail_if_dest_exists: true
-      include_sha_tags: false
-      additional_tags: "latest"
+      promote_quay: ${{ github.event_name == 'workflow_dispatch' && inputs.promote_quay }}
+      release_tag: ${{ needs.prepare.outputs.release_tag }}
     secrets:
       dest_username: ${{ secrets.QUAY_USERNAME }}
       dest_password: ${{ secrets.QUAY_PASSWORD }}

@@ -97,6 +97,27 @@ the CRAP workflow's Gaze default and adopted root Makefile Gaze pins. See
 [docs/WORKFLOW_DEPENDENCIES.md](docs/WORKFLOW_DEPENDENCIES.md) for App setup,
 compatibility checks, consumer adoption, rollout, and rollback.
 
+## Ampel pack choices and readiness
+
+The publisher preserves the existing branch-protection identity and generic
+`content_path` interface. Its optional `ampel_pack` input adds canonical assembly;
+manual publication defaults to `branch-protection` and also offers
+`security-hygiene`, `repository-security`, or `all`.
+Both new identities remain release-blocked pending verified native evidence and
+provider coverage; this change publishes no hygiene artifact.
+All ten granular hygiene policies are implemented and tested with real Ampel:
+token age/use/expiration, deploy-key access/age/use, member MFA, and pipeline-token
+access. Find the files in
+[compliance/ampel/security-hygiene/README.md](compliance/ampel/security-hygiene/README.md)
+and their exact local v1 input contracts in
+[docs/AMPEL_POLICY_INPUTS.md](docs/AMPEL_POLICY_INPUTS.md).
+Live collection and consumption remain separate follow-ups.
+
+Each pack has an isolated validated GHCR build/sign chain. Explicit Quay
+promotion rebuilds first and retains signature, attestation, and immutable-tag
+checks. See [docs/AMPEL_SECURITY_HYGIENE.md](docs/AMPEL_SECURITY_HYGIENE.md)
+for readiness, test commands, and proposed standalone/consolidated adoption.
+
 ---
 
 ## Retired project automation
@@ -124,11 +145,15 @@ make venv
 # Activate the virtual environment (optional for interactive use)
 source .venv/bin/activate
 
-# Run all tests (unit and integration)
+# Run lightweight tests (real Ampel gate is separate)
 make test
 
 # Run linters
 make lint             # Lint YAML and Python (auto-creates venv if needed)
+
+# Run the real evaluator/host/provider gate (requires Go and module access)
+make install-ampel
+PATH="$PWD/.venv/bin:$PATH" make test-ampel
 ```
 
 The `make venv` target automatically creates a `.venv` directory and installs all Python dependencies from `requirements.txt` (including pytest, ruff, yamllint). All make targets that need Python (`make test`, `make lint`, `make sync-dry-run`) automatically use the virtual environment - you don't need to activate it manually for make commands.
@@ -140,11 +165,11 @@ All tests use pytest and are located in the `tests/` directory:
 1. **Python Unit Tests** - Test the sync script logic
 2. **Integration Tests** - Test CRAP load package resolution and workflow input validation
 
-Run all tests with:
+Run the lightweight suite with:
 ```bash
 make test
 # or directly with pytest
-pytest tests/ -v
+pytest tests/ -m "not ampel" -v
 ```
 
 See [`docs/LOCAL_TESTING.md`](docs/LOCAL_TESTING.md) for detailed setup and troubleshooting.

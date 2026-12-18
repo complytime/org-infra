@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: Apache-2.0
+# Local policy inputs, not built-in Snappy predicates or native API responses.
+schema_version: 1
+status: offline-validated
+predicate_prefix: https://github.com/complytime/org-infra/attestations
+evaluation_time: "2026-12-17T00:00:00Z"
+collection:
+  quality: complete
+  http_status: 200
+  pagination_complete: true
+policies:
+  require-token-max-age:
+    family: age
+    predicate: token-lifecycle
+    platforms: [github, gitlab]
+    valid:
+      - id: synthetic-token
+        active: true
+        revoked: false
+        created_at: "2026-09-18T00:00:00Z"
+        created_at_source: issuer
+    invalid:
+      - id: synthetic-token
+        active: true
+        revoked: false
+        created_at: "2026-09-17T23:59:59Z"
+        created_at_source: issuer
+  restrict-inactive-tokens:
+    family: inactivity
+    predicate: token-lifecycle
+    platforms: [github, gitlab]
+    valid:
+      - id: synthetic-token
+        active: true
+        revoked: false
+        usage_state: known
+        last_used_at: "2026-11-17T00:00:00Z"
+    invalid:
+      - id: synthetic-token
+        active: true
+        revoked: false
+        usage_state: known
+        last_used_at: "2026-11-16T23:59:59Z"
+  require-token-expiration:
+    family: expiration
+    predicate: token-lifecycle
+    platforms: [github, gitlab]
+    valid:
+      - id: synthetic-token
+        active: true
+        revoked: false
+        expires_at: "2026-12-17T00:00:01Z"
+        expires_at_source: issuer
+    invalid:
+      - id: synthetic-token
+        active: true
+        revoked: false
+        expires_at: "2026-12-17T00:00:00Z"
+        expires_at_source: issuer
+  require-deploy-key-max-age:
+    family: age
+    predicate: deploy-key-lifecycle
+    platforms: [github, gitlab]
+    valid:
+      - id: synthetic-key
+        enabled: true
+        created_at: "2026-09-18T00:00:00Z"
+        created_at_source: registration
+    invalid:
+      - id: synthetic-key
+        enabled: true
+        created_at: "2026-09-17T23:59:59Z"
+        created_at_source: registration
+  restrict-inactive-deploy-keys:
+    family: inactivity
+    predicate: deploy-key-lifecycle
+    platforms: [github, gitlab]
+    valid:
+      - id: synthetic-key
+        enabled: true
+        usage_state: known
+        last_used_at: "2026-11-17T00:00:00Z"
+    invalid:
+      - id: synthetic-key
+        enabled: true
+        usage_state: known
+        last_used_at: "2026-11-16T23:59:59Z"
+  require-member-mfa-github:
+    family: mfa
+    predicate: member-mfa
+    platforms: [github]
+    collection:
+      access_sources:
+        direct: true
+        inherited: true
+        outside_collaborators: true
+    valid:
+      - id: synthetic-human
+        identity_type: human
+        mfa_enabled: true
+    invalid:
+      - id: synthetic-human
+        identity_type: human
+        mfa_enabled: false
+  require-member-mfa-gitlab:
+    family: mfa
+    predicate: member-mfa
+    platforms: [gitlab]
+    collection:
+      access_sources:
+        direct: true
+        inherited: true
+        invited_groups: true
+    valid:
+      - id: synthetic-human
+        identity_type: human
+        two_factor_enabled: true
+    invalid:
+      - id: synthetic-human
+        identity_type: human
+        two_factor_enabled: false
+  restrict-workflow-token-permissions-github:
+    family: workflow
+    predicate: workflow-token-permissions
+    platforms: [github]
+    collection:
+      coverage:
+        defaults: true
+        workflows: true
+        jobs: true
+        reusable_workflows: true
+    valid:
+      - workflow: synthetic.yml
+        job: read-only-job
+        permissions:
+          contents: read
+          packages: none
+          id-token: none
+    invalid:
+      - workflow: synthetic.yml
+        job: write-override
+        permissions:
+          contents: write
+  restrict-ci-job-token-access-gitlab:
+    family: job-token
+    predicate: ci-job-token-access
+    platforms: [gitlab]
+    collection:
+      effective_scope_complete: true
+    baseline:
+      reference: urn:example:authorized-job-token-baseline:v1
+      projects: [101]
+      groups: [201]
+      permissions: [READ_REPOSITORIES]
+    valid:
+      enabled: true
+      projects:
+        - target_project_id: 101
+      groups:
+        - id: 201
+      effective_permissions: [READ_REPOSITORIES]
+    invalid:
+      enabled: true
+      projects:
+        - target_project_id: 999
+      groups: []
+      effective_permissions: [READ_REPOSITORIES]

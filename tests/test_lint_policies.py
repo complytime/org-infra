@@ -11,6 +11,7 @@ regression coverage for the when-guard lint.
 """
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -24,6 +25,7 @@ POLICY_DIR = (
     / "ampel"
     / "branch-protection"
 )
+AMPEL_DIR = POLICY_DIR.parent
 
 # The jq filter used in the Makefile lint-policies target.
 # Extracts single-quoted URLs from when.expression via regex and checks
@@ -121,7 +123,7 @@ class TestValidPolicies:
 
     @pytest.mark.parametrize(
         "policy_file",
-        sorted(POLICY_DIR.glob("*.json")),
+        sorted(AMPEL_DIR.glob("*/*.json")),
         ids=lambda p: p.stem,
     )
     def test_real_policy_passes_lint(self, policy_file: Path) -> None:
@@ -248,6 +250,108 @@ class TestMalformedJson:
         )
         assert result.returncode == 0
         assert result.stdout.strip() == "false"
+
+
+def _validate_inventory(paths: list[Path]) -> None:
+    """Reject malformed granular policies, duplicate IDs, and unguarded platforms."""
+    identities: dict[str, Path] = {}
+    for path in paths:
+        try:
+            policy = json.loads(path.read_text(encoding="utf-8"))
+            identity = policy["id"]
+            if not isinstance(identity, str) or identity != path.stem:
+                raise ValueError("policy ID must match filename")
+            if identity in identities:
+                raise ValueError(f"duplicate policy ID: {identity} in {identities[identity]}")
+            identities[identity] = path
+            expression = policy["when"]["expression"]
+            tenets = policy["tenets"]
+            if not isinstance(expression, str) or not expression or not tenets:
+                raise ValueError("non-empty when guard and tenets are required")
+            guarded = set(re.findall(r"'([^']+)'", expression))
+            predicate_types = set()
+            for tenet in tenets:
+                types = tenet["predicates"]["types"]
+                if not isinstance(types, list) or not types or not tenet["code"]:
+                    raise ValueError("tenet requires predicate types and code")
+                predicate_types.update(types)
+            if not predicate_types.issubset(guarded):
+                raise ValueError("predicate type missing from when.expression")
+            if path.parent.name == "security-hygiene":
+                platforms = {
+                    platform
+                    for platform in ("github", "gitlab")
+                    if any(
+                        re.search(rf"/(?:specs|attestations)/{platform}/", url)
+                        for url in predicate_types
+                    )
+                }
+                if len(platforms) == 1 and not identity.endswith("-" + next(iter(platforms))):
+                    raise ValueError("single-platform hygiene ID requires platform suffix")
+                for platform in ("github", "gitlab"):
+                    if identity.endswith("-" + platform) and platforms != {platform}:
+                        raise ValueError("platform suffix conflicts with predicate types")
+        except (KeyError, TypeError, AttributeError, ValueError) as error:
+            raise ValueError(f"{path}: {error}") from error
+
+
+class TestPolicyInventory:
+    """Keep branch-protection assertions and validate every released domain."""
+
+    def test_all_released_policies_have_unique_guarded_identities(self) -> None:
+        paths = sorted(AMPEL_DIR.glob("*/*.json"))
+        assert len(list(POLICY_DIR.glob("*.json"))) == 5
+        assert paths
+        _validate_inventory(paths)
+
+    @pytest.mark.parametrize("contract_kind", ["specs", "attestations"])
+    @pytest.mark.parametrize("platform", ["github", "gitlab"])
+    @pytest.mark.parametrize("correct_suffix", [True, False])
+    def test_native_and_local_contract_platform_suffixes(
+        self, contract_kind: str, platform: str, correct_suffix: bool, tmp_path: Path
+    ) -> None:
+        domain = tmp_path / "security-hygiene"
+        domain.mkdir()
+        suffix = platform if correct_suffix else ("gitlab" if platform == "github" else "github")
+        policy = _make_policy([f"https://example.invalid/{contract_kind}/{platform}/input/v1"])
+        policy["id"] = f"test-{suffix}"
+        path = domain / f"{policy['id']}.json"
+        path.write_text(json.dumps(policy))
+        if correct_suffix:
+            _validate_inventory([path])
+        else:
+            with pytest.raises(ValueError, match="platform suffix"):
+                _validate_inventory([path])
+
+    @pytest.mark.parametrize("failure", ["duplicate", "missing-guard", "malformed", "suffix"])
+    def test_invalid_inventory_fails(self, failure: str, tmp_path: Path) -> None:
+        domain = tmp_path / "security-hygiene"
+        domain.mkdir()
+        policy = _make_policy([GITHUB_BRANCH_RULES_URL])
+        policy["id"] = "test-github"
+        path = domain / "test-github.json"
+        expected = {
+            "duplicate": "duplicate policy ID",
+            "missing-guard": "when",
+            "malformed": "Expecting",
+            "suffix": "platform suffix",
+        }[failure]
+        paths = [path]
+        if failure == "missing-guard":
+            del policy["when"]
+        if failure == "suffix":
+            policy["id"] = "test"
+            path = domain / "test.json"
+            paths = [path]
+        path.write_text("{bad" if failure == "malformed" else json.dumps(policy), encoding="utf-8")
+        if failure == "duplicate":
+            other_domain = tmp_path / "other"
+            other_domain.mkdir()
+            other = other_domain / path.name
+            other.write_bytes(path.read_bytes())
+            paths.append(other)
+        with pytest.raises(ValueError, match=expected):
+            _validate_inventory(paths)
 
 
 class TestMakeLintPolicies:
