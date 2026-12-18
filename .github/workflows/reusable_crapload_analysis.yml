@@ -17,10 +17,10 @@ on:
         type: string
         default: "./go.mod"
       gaze-version:
-        description: "Gaze version tag to install via go install"
+        description: "Stable Gaze v1 or v2 release tag to install"
         type: string
         # renovate: depName=unbound-force/gaze
-        default: "v1.9.0"
+        default: "v2.9.0"
       baseline-file:
         description: "Path to committed baseline thresholds file"
         type: string
@@ -165,7 +165,7 @@ jobs:
           GAZE_VERSION: ${{ inputs.gaze-version }}
         run: |
           echo "Installing gaze@${GAZE_VERSION}..."
-          go install "github.com/unbound-force/gaze/cmd/gaze@${GAZE_VERSION}"
+          bash .workflow-scripts/scripts/install-gaze.sh "$GAZE_VERSION"
           gaze --version || echo "gaze installed (version flag may not be supported)"
 
       - name: Generate coverage profile
