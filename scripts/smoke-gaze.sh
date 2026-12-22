@@ -4,21 +4,13 @@
 # changing consumer baselines or trusting a pre-existing Gaze binary on PATH.
 set -euo pipefail
 
-version="${1:?usage: bash scripts/smoke-gaze.sh <stable-release>}"
-if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Gaze smoke check requires a stable release tag" >&2
-  exit 1
-fi
-
+version="${1:-}"
 script_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 directory=$(mktemp -d "${TMPDIR:-/tmp}/gaze-smoke.XXXXXX")
 trap 'rm -rf "$directory"' EXIT
 mkdir -p "$directory/bin" "$directory/module"
 
-# Keep this install path in sync with the production Install Gaze step.
-# A new Gaze module major requires an explicit, reviewed migration.
-GOBIN="$directory/bin" GOTOOLCHAIN=auto \
-  go install "github.com/unbound-force/gaze/cmd/gaze@${version}"
+GOBIN="$directory/bin" bash "$script_directory/install-gaze.sh" "$version"
 gaze="$directory/bin/gaze"
 
 cd "$directory/module"

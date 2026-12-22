@@ -244,8 +244,10 @@ def test_compatibility_checks_run_on_source_and_config_pull_requests() -> None:
     workflow = load_workflow(TEST_WORKFLOW)
     assert "pull_request_target" not in workflow["on"]
     assert workflow["permissions"] == {}
-    for event in ("pull_request", "push"):
-        paths = workflow["on"][event]["paths"]
+    assert workflow["on"]["pull_request"] is None
+    changes = workflow["jobs"]["changes"]
+    selection = next(step for step in changes["steps"] if step.get("id") == "paths")
+    for paths in (selection["with"]["files"].splitlines(), workflow["on"]["push"]["paths"]):
         for path in (
             ".github/workflows/reusable_compliance.yml",
             "renovate.json",

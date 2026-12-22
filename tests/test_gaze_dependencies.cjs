@@ -9,14 +9,17 @@ const globalConfig = require('../renovate-config.js');
 const goPreset = require('../go-toolchain-patches.json');
 
 const workflowPath = '.github/workflows/reusable_crapload_analysis.yml';
+const documentationPath = 'docs/WORKFLOW_DEPENDENCIES.md';
 const makeManager = preset.customManagers[0];
 const workflowManager = config.customManagers.find(
   ({ depNameTemplate }) => depNameTemplate === 'unbound-force/gaze',
 );
 
 function dependencies(manager, content) {
-  return [...content.matchAll(new RegExp(manager.matchStrings[0], 'g'))]
-    .map(({ groups }) => groups.currentValue);
+  return manager.matchStrings.flatMap((pattern) => (
+    [...content.matchAll(new RegExp(pattern, 'g'))]
+      .map(({ groups }) => groups.currentValue)
+  ));
 }
 
 test('the workflow pin is a single annotated stable release', () => {
@@ -58,14 +61,27 @@ test('ignores comments, recipe text, other variables, and unannotated defaults',
   ), []);
 });
 
-test('only matches the root Makefile and the exact org-infra workflow path', () => {
+test('only matches the root Makefile and exact org-infra workflow/documentation paths', () => {
   for (const [manager, expected, rejected] of [
-    [makeManager, 'Makefile', ['sub/Makefile', 'Makefile.inc', 'GNUmakefile', workflowPath]],
-    [workflowManager, workflowPath, ['Makefile', `copy/${workflowPath}`, '.github/workflows/ci_crapload.yml']],
+    [
+      makeManager,
+      ['Makefile'],
+      ['sub/Makefile', 'Makefile.inc', 'GNUmakefile', workflowPath, documentationPath],
+    ],
+    [
+      workflowManager,
+      [workflowPath, documentationPath],
+      [
+        'Makefile', `copy/${workflowPath}`, '.github/workflows/ci_crapload.yml',
+        `copy/${documentationPath}`, 'docs/OTHER.md',
+      ],
+    ],
   ]) {
-    const regex = new RegExp(manager.managerFilePatterns[0].slice(1, -1));
-    assert.equal(regex.test(expected), true);
-    for (const file of rejected) assert.equal(regex.test(file), false);
+    const matches = (file) => manager.managerFilePatterns.some(
+      (pattern) => new RegExp(pattern.slice(1, -1)).test(file),
+    );
+    for (const file of expected) assert.equal(matches(file), true);
+    for (const file of rejected) assert.equal(matches(file), false);
   }
   // Downstream tokens cannot edit workflows, so that manager stays local.
   assert.equal(preset.customManagers.length, 1);
@@ -87,6 +103,48 @@ test('replaces only the currentValue capture and preserves neighboring fields', 
     assert.equal(updated.replace('v9.8.7', 'v1.2.3'), content);
     assert.equal(updated.includes('v1.2.3'), true);
   }
+});
+
+test('updates production and the example together, preserving surrounding content', () => {
+  const root = path.join(__dirname, '..');
+  const workflow = fs.readFileSync(path.join(root, workflowPath), 'utf8');
+  const documentation = fs.readFileSync(path.join(root, documentationPath), 'utf8');
+  const [currentValue] = dependencies(workflowManager, workflow);
+  assert.deepEqual(dependencies(workflowManager, documentation), [currentValue]);
+  for (const newValue of ['v2.10.0', 'v3.0.0']) {
+    for (const content of [workflow, documentation]) {
+      let updated = content;
+      for (const pattern of workflowManager.matchStrings) {
+        updated = updated.replace(new RegExp(pattern, 'g'), (match, ...args) => (
+          match.replace(args.at(-1).currentValue, newValue)
+        ));
+      }
+      assert.deepEqual(dependencies(workflowManager, updated), [newValue]);
+      assert.equal(updated.replace(newValue, currentValue), content);
+    }
+  }
+});
+
+test('the documentation pin requires its exact annotation and a stable value', () => {
+  const annotation = '# renovate: depName=unbound-force/gaze';
+  for (const newline of ['\n', '\r\n']) {
+    assert.deepEqual(dependencies(
+      workflowManager,
+      `${annotation}${newline}GAZE_VERSION ?= v2.9.0 # reviewed${newline}`,
+    ), ['v2.9.0']);
+  }
+  for (const content of [
+    'GAZE_VERSION ?= v2.9.0\n',
+    '# renovate: depName=other/gaze\nGAZE_VERSION ?= v2.9.0\n',
+    `${annotation}\nOTHER_GAZE_VERSION ?= v2.9.0\n`,
+    `${annotation}\nGAZE_VERSION := v2.9.0\n`,
+    ...['latest', 'v2.9.0-rc.1', 'v2.9', '$(VERSION)', 'v2.9.0 extra']
+      .map((value) => `${annotation}\nGAZE_VERSION ?= ${value}\n`),
+  ]) {
+    assert.deepEqual(dependencies(workflowManager, content), []);
+  }
+  assert.equal(workflowManager.depNameTemplate, makeManager.depNameTemplate);
+  assert.equal(workflowManager.matchStringsStrategy ?? 'any', 'any');
 });
 
 test('the composed global presets enable Go and regex without changing Go ownership', () => {

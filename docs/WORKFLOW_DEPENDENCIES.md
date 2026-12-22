@@ -154,18 +154,30 @@ and assume the current extractor will maintain it.
 
 ## Manage Gaze releases
 
-The production CRAP workflow defaults to the last v1 release, v1.9.0,
-instead of `latest`. Its existing `gaze-version` input still permits explicit
-overrides. The install command uses Gaze's v1 module path. The upstream
-v2 releases require `github.com/unbound-force/gaze/v2/cmd/gaze`; a major
-upgrade therefore requires a reviewed module-path migration as well as the
-version bump. Renovate may propose that upgrade, but its compatibility check
-must pass before merge.
+Use the production CRAP workflow's tested default, or select a stable release
+with its `gaze-version` input. The default and executable Makefile example
+below are one Renovate dependency and update together. Avoid repeating the
+current release in prose: the workflow default is the canonical pin.
+
+Production and smoke checks share `scripts/install-gaze.sh`. It accepts stable
+v1 and v2 tags, selects the reviewed module path, and rejects other majors or
+malformed tags before installation. V1 uses
+`github.com/unbound-force/gaze/cmd/gaze`; v2 uses
+`github.com/unbound-force/gaze/v2/cmd/gaze`. Future majors require a reviewed
+installer change and passing compatibility checks, not an inferred path.
+Floating versions such as `latest` and prereleases are not supported.
+
+Gaze v2.9.0 requires Go 1.27.5. Installation sets `GOTOOLCHAIN=auto`, allowing
+Go to download a newer toolchain even when the consumer uses an older Go
+version. Restricted-network environments must make that toolchain and module
+dependencies available before installation. Consumer Go requirements,
+thresholds, and committed baselines do not change as part of this migration.
 
 The shared preset matches only a root `Makefile` assignment in the form
 `GAZE_VERSION ?= vX.Y.Z`. The org-infra-only manager matches the annotated
-default in `.github/workflows/reusable_crapload_analysis.yml`. Both use published
-GitHub releases, exclude prereleases, and disable automerge. The downstream
+default in `.github/workflows/reusable_crapload_analysis.yml` and the annotated
+example in this document. Both managers use published GitHub releases, exclude
+prereleases, and disable automerge. The downstream
 `go-toolchains` job retains its existing contents/PR permissions; it does not
 gain workflow-write permission. Its name is retained for existing run reports,
 even though it now also discovers adopted Makefile pins.
@@ -189,13 +201,19 @@ This Makefile example demonstrates installation and version selection;
 `gaze-version` is a diagnostic target, not a replacement for quality gates:
 
 ```makefile
-GAZE_VERSION ?= v1.9.0
+SHELL := /bin/bash
+# renovate: depName=unbound-force/gaze
+GAZE_VERSION ?= v2.9.0
 GAZE_BIN_DIR := $(CURDIR)/.tools/gaze/$(GAZE_VERSION)
 GAZE := $(GAZE_BIN_DIR)/gaze
 
-$(GAZE): ; @mkdir -p "$(GAZE_BIN_DIR)" && \
+$(GAZE): ; @[[ "$(GAZE_VERSION)" =~ ^v[12]\.[0-9]+\.[0-9]+$$ ]] || \
+  { echo "Select a stable Gaze v1 or v2 release; review other majors first" >&2; exit 1; }; \
+  module=github.com/unbound-force/gaze; \
+  case "$(GAZE_VERSION)" in v2.*) module="$$module/v2" ;; esac; \
+  mkdir -p "$(GAZE_BIN_DIR)" && \
   GOBIN="$(GAZE_BIN_DIR)" GOTOOLCHAIN=auto \
-  go install "github.com/unbound-force/gaze/cmd/gaze@$(GAZE_VERSION)"
+  go install "$$module/cmd/gaze@$(GAZE_VERSION)"
 
 .PHONY: ensure-gaze gaze-version
 ensure-gaze: $(GAZE)
@@ -211,7 +229,10 @@ directory if its binary has been manually replaced or corrupted.
 ### Review and validate a Gaze update
 
 1. Review upstream release notes, Go requirements, module paths, JSON schema,
-   and scoring changes. In org-infra, require **Build and smoke-test Gaze**.
+   and scoring changes. In org-infra, require **Validate dependency
+   configuration**, **Test Package Resolution**, and **Build and smoke-test
+   Gaze**. The Gaze job runs independently of configuration validation so a
+failed unit test cannot hide an installation failure.
    It installs the actual production pin into a temporary GOBIN and exercises
    `report`, `crap`, and passing/failing baseline comparisons on a fixture.
    The smoke check also runs production JSON-to-output handling and comment
@@ -233,8 +254,36 @@ directory if its binary has been manually replaced or corrupted.
    Gaze dependency and proposed PR group, and confirm that unrelated actions
    and modules remain unmanaged by Renovate.
 5. For rollback, open reviewed PRs restoring the last compatible Gaze pin and,
-   for a module-major migration, its install path. Rerun compatibility checks.
+   for an unsupported module major, its installation support. The reviewed
+   installer and Makefile example retain stable v1 overrides during v2 rollout.
+   Restore the production and example pins together. Rerun compatibility checks.
    Keep affected consumer CI overrides aligned until their rollback merges.
+
+### Require checks before merge
+
+An administrator must configure the ruleset governing `main` to require the
+three validation check names listed above and verify their exact names on a real PR.
+Require **Standardized CI / Run linters** as well. A successful CRAP analysis
+check does not substitute for compatibility: PRs without Go changes skip
+installation in that workflow.
+
+The dependency workflow starts for every PR and selects relevant paths inside
+the workflow. Unrelated PRs receive explicit skipped job results instead of
+waiting for required checks from a workflow that never started. Require
+**Detect dependency changes** too: if path detection fails, skipped dependent
+jobs must not let that failure bypass the merge gate.
+
+Inspect effective rules, including organization rulesets, with:
+
+```bash
+gh api repos/complytime/org-infra/rules/branches/main
+```
+
+The rules inspected for this migration require review but do not require status
+checks. This change does not modify remote governance settings. Until an
+administrator adds the checks, failed checks remain visible but are not enforced
+as merge gates by those rules. Do not describe the rollout as fully enforced
+until the administrator verifies the effective rules after configuration.
 
 This org-infra change delivers issue #170's version-update procedure, updater,
 and tested consumer installation example. It does not perform consumer

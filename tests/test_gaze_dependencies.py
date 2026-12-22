@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, Optional
 
 import pytest
 import yaml
@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/reusable_crapload_analysis.yml"
 HELPER = ROOT / "scripts/gaze-dependency.py"
 SMOKE = ROOT / "scripts/smoke-gaze.sh"
+INSTALLER = ROOT / "scripts/install-gaze.sh"
 COMPARISON = ROOT / "scripts/compare-crapload.sh"
 COMMENT = ROOT / "scripts/generate-crapload-comment.sh"
 CI = ROOT / ".github/workflows/ci_test_workflow_dependencies.yml"
@@ -104,11 +105,15 @@ def test_cli_reports_failure_without_partial_output(
 
 def test_ci_covers_the_production_pin_and_uses_no_secrets_or_write_token() -> None:
     workflow = yaml.load(CI.read_text(), Loader=GitHubActionsLoader)
-    for event in ("pull_request", "push"):
+    assert workflow["on"]["pull_request"] is None
+    changes = workflow["jobs"]["changes"]
+    paths = next(step for step in changes["steps"] if step.get("id") == "paths")
+    for selected_paths in (paths["with"]["files"].splitlines(), workflow["on"]["push"]["paths"]):
         for file in (
             WORKFLOW,
             HELPER,
             SMOKE,
+            INSTALLER,
             COMPARISON,
             COMMENT,
             ROOT / "tests/test_crapload_comparison.py",
@@ -116,9 +121,18 @@ def test_ci_covers_the_production_pin_and_uses_no_secrets_or_write_token() -> No
             DOC,
             ROOT / "gaze-releases.json",
         ):
-            assert str(file.relative_to(ROOT)) in workflow["on"][event]["paths"]
+            assert str(file.relative_to(ROOT)) in selected_paths
     job = workflow["jobs"]["gaze-compatibility"]
-    assert job["needs"] == "configuration"
+    assert job["needs"] == "changes"
+    assert "needs" not in changes
+    assert changes["permissions"] == {"contents": "read"}
+    assert paths["if"] == "github.event_name == 'pull_request'"
+    assert changes["outputs"]["relevant"] == "${{ steps.paths.outputs.any_modified }}"
+    assert paths["with"]["files"].splitlines() == workflow["on"]["push"]["paths"]
+    condition = "github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true'"
+    assert job["if"] == condition
+    assert workflow["jobs"]["configuration"]["needs"] == "changes"
+    assert workflow["jobs"]["configuration"]["if"] == condition
     assert job["permissions"] == {"contents": "read"}
     assert job["timeout-minutes"] > 0
     assert "${{ secrets." not in json.dumps(job)
@@ -128,16 +142,112 @@ def test_ci_covers_the_production_pin_and_uses_no_secrets_or_write_token() -> No
             assert step["with"]["persist-credentials"] is False
 
 
-def test_smoke_installs_the_same_module_path_as_production() -> None:
+def test_smoke_and_production_use_the_shared_installer() -> None:
     workflow = yaml.load(WORKFLOW.read_text(), Loader=GitHubActionsLoader)
     install = next(
         step
         for step in workflow["jobs"]["crapload-analysis"]["steps"]
         if step["name"] == "Install Gaze"
     )
-    pattern = r'go install "([^"@]+)@'
-    assert re.findall(pattern, install["run"]) == re.findall(pattern, SMOKE.read_text())
+    assert 'bash .workflow-scripts/scripts/install-gaze.sh "$GAZE_VERSION"' in install["run"]
+    assert 'bash "$script_directory/install-gaze.sh" "$version"' in SMOKE.read_text()
+    assert "go install" not in install["run"]
+    assert "go install" not in SMOKE.read_text()
     assert install["env"]["GAZE_VERSION"] == "${{ inputs.gaze-version }}"
+
+
+@pytest.fixture
+def installer_environment(tmp_path: Path) -> dict[str, str]:
+    binary_dir = tmp_path / "bin"
+    binary_dir.mkdir()
+    executable(
+        binary_dir / "go",
+        '#!/bin/sh\nprintf "%s\\n" "$GOTOOLCHAIN" "$GOBIN" "$@" > "$INSTALL_LOG"\n'
+        'exit "${INSTALL_STATUS:-0}"\n',
+    )
+    return {
+        **os.environ,
+        "PATH": f"{binary_dir}{os.pathsep}{os.environ['PATH']}",
+        "GOBIN": str(tmp_path / "gaze-bin"),
+        "GOTOOLCHAIN": "local",
+        "INSTALL_LOG": str(tmp_path / "installs"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("version", "module"),
+    [
+        ("v1.9.0", "github.com/unbound-force/gaze/cmd/gaze"),
+        ("v2.9.0", "github.com/unbound-force/gaze/v2/cmd/gaze"),
+        ("v2.10.12", "github.com/unbound-force/gaze/v2/cmd/gaze"),
+    ],
+)
+def test_installer_selects_reviewed_module_and_preserves_gobin(
+    installer_environment: dict[str, str], version: str, module: str
+) -> None:
+    result = subprocess.run(
+        ["bash", str(INSTALLER), version],
+        env=installer_environment,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    assert Path(installer_environment["INSTALL_LOG"]).read_text().splitlines() == [
+        "auto",
+        installer_environment["GOBIN"],
+        "install",
+        f"{module}@{version}",
+    ]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        [],
+        [""],
+        ["latest"],
+        ["v2.9"],
+        ["V2.9.0"],
+        ["v2.9.0-rc.1"],
+        ["v2.9.0+build"],
+        ["v2.9.0\n"],
+        ["v2.9.0;touch sentinel"],
+        ["v2." + "1" * 4096],
+        ["v0.9.0"],
+        ["v3.0.0"],
+        ["v20.0.0"],
+        ["v2.9.0", "extra"],
+    ],
+)
+def test_installer_rejects_invalid_or_unreviewed_versions_before_install(
+    installer_environment: dict[str, str], arguments: list[str]
+) -> None:
+    result = subprocess.run(
+        ["bash", str(INSTALLER), *arguments],
+        env=installer_environment,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode != 0
+    assert "stable release tag" in result.stderr or "Unsupported Gaze major" in result.stderr
+    assert not Path(installer_environment["INSTALL_LOG"]).exists()
+    assert result.stdout == ""
+
+
+def test_installer_propagates_installation_failure(
+    installer_environment: dict[str, str],
+) -> None:
+    result = subprocess.run(
+        ["bash", str(INSTALLER), "v2.9.0"],
+        env={**installer_environment, "INSTALL_STATUS": "17"},
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 17
+    assert Path(installer_environment["INSTALL_LOG"]).is_file()
 
 
 def executable(path: Path, content: str) -> None:
@@ -256,16 +366,24 @@ def test_smoke_rejects_invalid_release_before_installation(tmp_path: Path) -> No
     )
     assert result.returncode != 0
     assert "stable release tag" in result.stderr
+    assert list(tmp_path.glob("gaze-smoke.*")) == []
 
 
 @pytest.mark.parametrize("path_gaze", [False, True])
+@pytest.mark.parametrize("default_version", [None, "v1.9.0"])
 def test_documented_makefile_isolates_versions_and_ignores_path_gaze(
-    tmp_path: Path, path_gaze: bool, helper: ModuleType
+    tmp_path: Path, path_gaze: bool, default_version: Optional[str], helper: ModuleType
 ) -> None:
     """Execute the actual adoption example, including its command-line override."""
     snippet = re.search(r"```makefile\n(.*?)```", DOC.read_text(), re.DOTALL)
     assert snippet is not None
-    (tmp_path / "Makefile").write_text(snippet.group(1))
+    production_version = helper.extract_version(WORKFLOW.read_text())
+    selected_default = default_version or production_version
+    (tmp_path / "Makefile").write_text(
+        snippet.group(1).replace(
+            f"GAZE_VERSION ?= {production_version}", f"GAZE_VERSION ?= {selected_default}", 1
+        )
+    )
     binary_dir = tmp_path / "bin"
     binary_dir.mkdir()
     for name in ("make", "bash", "mkdir", "chmod"):
@@ -290,8 +408,7 @@ chmod +x "$GOBIN/gaze"
         "INSTALL_LOG": str(install_log),
     }
     assert (shutil.which("gaze", path=environment["PATH"]) is not None) is path_gaze
-    production_version = helper.extract_version(WORKFLOW.read_text())
-    for override in (None, production_version, "v1.2.3", "v1.2.3", "v1.4.5"):
+    for override in (None, selected_default, "v1.2.3", "v1.2.3", "v1.4.5", "v2.1.2"):
         arguments = ["make", "--no-print-directory", "-s", "gaze-version"]
         if override is not None:
             arguments.append(f"GAZE_VERSION={override}")
@@ -304,7 +421,27 @@ chmod +x "$GOBIN/gaze"
             check=True,
             timeout=10,
         )
-        assert result.stdout.strip() == (override or production_version)
-    assert len(install_log.read_text().splitlines()) == 3
+        assert result.stdout.strip() == (override or selected_default)
+    major_path = "/v2" if selected_default.startswith("v2.") else ""
+    assert install_log.read_text().splitlines() == [
+        f"install github.com/unbound-force/gaze{major_path}/cmd/gaze@{selected_default}",
+        "install github.com/unbound-force/gaze/cmd/gaze@v1.2.3",
+        "install github.com/unbound-force/gaze/cmd/gaze@v1.4.5",
+        "install github.com/unbound-force/gaze/v2/cmd/gaze@v2.1.2",
+    ]
     assert (tmp_path / ".tools/gaze/v1.2.3/gaze").is_file()
     assert (tmp_path / ".tools/gaze/v1.4.5/gaze").is_file()
+    assert (tmp_path / ".tools/gaze/v2.1.2/gaze").is_file()
+
+    for version in ("v3.0.0", "latest", "v2.9.0-rc.1", "v2.9"):
+        result = subprocess.run(
+            ["make", "--no-print-directory", "-s", "gaze-version", f"GAZE_VERSION={version}"],
+            cwd=tmp_path,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert result.returncode != 0
+        assert "Select a stable Gaze v1 or v2 release" in result.stderr
+    assert len(install_log.read_text().splitlines()) == 4

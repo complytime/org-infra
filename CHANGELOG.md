@@ -6,9 +6,12 @@
 
 - **Managed Gaze releases**: Extended the existing Renovate runner to update
   the CRAP workflow default and stable root Makefile `GAZE_VERSION` pins in
-  separate, reviewed Gaze PRs. Pinned the workflow to the current v1
-  installation path's last release, v1.9.0, and added a production-pin
-  compatibility smoke check. Consumer version-isolated Makefile adoption
+  separate, reviewed Gaze PRs. The workflow defaults to Gaze v2.9.0 with a
+  shared installer retaining stable v1 overrides. Renovate updates the
+  executable adoption example with the default, and compatibility validation
+  runs independently of configuration tests. Unsupported majors fail before
+  installation. Remote required-check configuration remains an administrator
+  rollout step. Consumer version-isolated Makefile adoption
   and authenticated rollout remain separate steps. See
   `docs/WORKFLOW_DEPENDENCIES.md`. (#170)
 

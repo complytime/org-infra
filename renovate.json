@@ -15,10 +15,14 @@
     },
     {
       "customType": "regex",
-      "description": "Annotated Gaze default in the production CRAP workflow",
-      "managerFilePatterns": ["/^\\.github/workflows/reusable_crapload_analysis\\.yml$/"],
+      "description": "Annotated Gaze release in production and the executable adoption example",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/reusable_crapload_analysis\\.yml$/",
+        "/^docs/WORKFLOW_DEPENDENCIES\\.md$/"
+      ],
       "matchStrings": [
-        "(?:^|\\r?\\n)[ \\t]+# renovate: depName=unbound-force/gaze[ \\t]*\\r?\\n[ \\t]+default: \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\"[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)"
+        "(?:^|\\r?\\n)[ \\t]+# renovate: depName=unbound-force/gaze[ \\t]*\\r?\\n[ \\t]+default: \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\"[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)",
+        "(?:^|\\r?\\n)# renovate: depName=unbound-force/gaze[ \\t]*\\r?\\nGAZE_VERSION[ \\t]*\\?=[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)"
       ],
       "depNameTemplate": "unbound-force/gaze",
       "datasourceTemplate": "github-releases",
