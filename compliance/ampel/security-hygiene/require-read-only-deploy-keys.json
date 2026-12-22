@@ -1,0 +1,35 @@
+{
+  "id": "require-read-only-deploy-keys",
+  "when": {
+    "expression": "predicates.exists(p, p.predicate_type == 'https://github.com/complytime/org-infra/attestations/github/deploy-keys/v1' || p.predicate_type == 'https://github.com/complytime/org-infra/attestations/gitlab/deploy-keys/v1')"
+  },
+  "meta": {
+    "description": "Require enabled deploy keys to be read-only using the documented org-infra v1 input contracts. Offline-validated; collection and production consumption remain separate prerequisites.",
+    "controls": [
+      {
+        "framework": "repository-security-hygiene",
+        "class": "credential-access",
+        "id": "deploy-key-read-only"
+      }
+    ]
+  },
+  "tenets": [
+    {
+      "id": "01",
+      "code": "predicates.size() == 1 && predicates.all(p, has(p.data.collection) && type(p.data.collection) == map && has(p.data.collection.quality) && p.data.collection.quality == 'complete' && has(p.data.collection.http_status) && p.data.collection.http_status == 200 && has(p.data.collection.pagination_complete) && type(p.data.collection.pagination_complete) == bool && p.data.collection.pagination_complete && has(p.data.values) && type(p.data.values) == list && p.data.values.all(k, type(k) == map && (p.predicate_type == 'https://github.com/complytime/org-infra/attestations/github/deploy-keys/v1' ? (has(k.enabled) && type(k.enabled) == bool && (!k.enabled || (has(k.read_only) && type(k.read_only) == bool && k.read_only))) : (has(k.can_push) && type(k.can_push) == bool && !k.can_push))))",
+      "predicates": {
+        "types": [
+          "https://github.com/complytime/org-infra/attestations/github/deploy-keys/v1",
+          "https://github.com/complytime/org-infra/attestations/gitlab/deploy-keys/v1"
+        ]
+      },
+      "assessment": {
+        "message": "The supplied complete inventory contains no enabled write-capable deploy keys."
+      },
+      "error": {
+        "message": "Deploy-key evidence is insufficient or contains enabled write access.",
+        "guidance": "Supply one authorized, current, fully paginated repository/project inventory using the documented v1 contract. GitHub: disable write access or remove the enabled key. GitLab: disable can_push or remove the project-key association after dependency review. A missing predicate is not proof of compliance."
+      }
+    }
+  ]
+}

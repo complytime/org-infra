@@ -1,0 +1,26 @@
+{
+  "id": "restrict-ci-job-token-access-gitlab",
+  "when": {
+    "expression": "predicates.exists(p, p.predicate_type == 'https://github.com/complytime/org-infra/attestations/gitlab/ci-job-token-access/v1')"
+  },
+  "meta": {
+    "description": "Require enabled inbound job-token restrictions and compare all effective project/group grants and permission scopes against a separately authorized baseline carried in the local v1 contract.",
+    "controls": [
+      {"framework": "repository-security-hygiene", "class": "pipeline-security", "id": "pipeline-token-access"}
+    ]
+  },
+  "tenets": [
+    {
+      "id": "01",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.collection) && type(d.collection) == map && has(d.collection.quality) && d.collection.quality == 'complete' && has(d.collection.http_status) && d.collection.http_status == 200 && has(d.collection.pagination_complete) && d.collection.pagination_complete == true && has(d.collection.effective_scope_complete) && d.collection.effective_scope_complete == true && has(d.baseline) && type(d.baseline) == map && has(d.baseline.reference) && type(d.baseline.reference) == string && d.baseline.reference != '' && has(d.baseline.projects) && type(d.baseline.projects) == list && d.baseline.projects.all(id, (type(id) == int || type(id) == double) && id > 0 && id == int(id)) && has(d.baseline.groups) && type(d.baseline.groups) == list && d.baseline.groups.all(id, (type(id) == int || type(id) == double) && id > 0 && id == int(id)) && has(d.baseline.permissions) && type(d.baseline.permissions) == list && d.baseline.permissions.all(s, type(s) == string && s != '') && has(d.values) && type(d.values) == map && has(d.values.enabled) && type(d.values.enabled) == bool && d.values.enabled && has(d.values.projects) && type(d.values.projects) == list && d.values.projects.all(entry, type(entry) == map && has(entry.target_project_id) && (type(entry.target_project_id) == int || type(entry.target_project_id) == double) && entry.target_project_id in d.baseline.projects) && has(d.values.groups) && type(d.values.groups) == list && d.values.groups.all(entry, type(entry) == map && has(entry.id) && (type(entry.id) == int || type(entry.id) == double) && entry.id in d.baseline.groups) && has(d.values.effective_permissions) && type(d.values.effective_permissions) == list && d.values.effective_permissions.all(s, type(s) == string && s in d.baseline.permissions)))",
+      "predicates": {
+        "types": ["https://github.com/complytime/org-infra/attestations/gitlab/ci-job-token-access/v1"]
+      },
+      "assessment": {"message": "Inbound restrictions are enabled and all effective grants and permissions fit the supplied authorized baseline."},
+      "error": {
+        "message": "Job-token access is unrestricted, exceeds its baseline, or lacks complete effective authorization evidence.",
+        "guidance": "Enable inbound job-token restrictions. Review project/group allowlist entries and effective permission scopes against a separately authorized, target-bound baseline. Collect bypasses and inherited/public access as effective grants; an enabled allowlist alone is insufficient. Baseline authority must be verified before evaluation."
+      }
+    }
+  ]
+}

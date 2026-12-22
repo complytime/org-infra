@@ -1,0 +1,26 @@
+{
+  "id": "require-member-mfa-gitlab",
+  "when": {
+    "expression": "predicates.exists(p, p.predicate_type == 'https://github.com/complytime/org-infra/attestations/gitlab/member-mfa/v1')"
+  },
+  "meta": {
+    "description": "Require MFA enrollment for all humans with granted GitLab project access using a complete correlated local v1 inventory, including project-direct, inherited, and invited-group access.",
+    "controls": [
+      {"framework": "repository-security-hygiene", "class": "member-authentication", "id": "member-mfa"}
+    ]
+  },
+  "tenets": [
+    {
+      "id": "01",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.collection) && type(d.collection) == map && has(d.collection.quality) && d.collection.quality == 'complete' && has(d.collection.http_status) && d.collection.http_status == 200 && has(d.collection.pagination_complete) && d.collection.pagination_complete == true && has(d.collection.access_sources) && type(d.collection.access_sources) == map && ['direct', 'inherited', 'invited_groups'].all(s, s in d.collection.access_sources && d.collection.access_sources[s] == true) && has(d.values) && type(d.values) == list && d.values.all(m, type(m) == map && has(m.identity_type) && type(m.identity_type) == string && (m.identity_type in ['bot', 'application'] || (m.identity_type == 'human' && has(m.two_factor_enabled) && type(m.two_factor_enabled) == bool && m.two_factor_enabled)))))",
+      "predicates": {
+        "types": ["https://github.com/complytime/org-infra/attestations/gitlab/member-mfa/v1"]
+      },
+      "assessment": {"message": "Every human in the complete granted-access inventory has MFA enrollment; explicit bots/applications are excluded."},
+      "error": {
+        "message": "Granted-access/MFA evidence is incomplete or an in-scope human lacks MFA.",
+        "guidance": "Correlate project-direct, inherited, and invited-group grants with authorized two_factor_enabled account facts. Parent-group membership alone is insufficient. Enable MFA or remove unnecessary access after review; enforcement, SSO, and grace periods do not prove enrollment. Protect member-level findings."
+      }
+    }
+  ]
+}

@@ -18,8 +18,14 @@ on:
   workflow_call:
     inputs:
       content_path:
-        description: "Directory containing policy files to pack"
-        required: true
+        description: "Directory containing policy files; required when ampel_pack is empty"
+        required: false
+        default: ""
+        type: string
+      ampel_pack:
+        description: "Optional canonical Ampel selection: branch-protection, security-hygiene, repository-security"
+        required: false
+        default: ""
         type: string
       image_name:
         description: "Image name without registry (e.g., complytime/complypack-ampel-branch-protection)"
@@ -95,7 +101,7 @@ jobs:
   publish:
     if: ${{ github.ref_protected || github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read # Checkout source for policy files
       packages: write # Push artifact and attestations to GHCR
@@ -112,17 +118,50 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.repository_owner }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Resolve and validate content
+        id: content
+        env:
+          AMPEL_PACK: ${{ inputs.ampel_pack }}
+          CONTENT_PATH: ${{ inputs.content_path }}
+          IMAGE_NAME: ${{ inputs.image_name }}
+          COMPLYPACK_ID: ${{ inputs.complypack_id }}
+          EVALUATOR_ID: ${{ inputs.evaluator_id }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$AMPEL_PACK" ]]; then
+            metadata=$(python3 scripts/assemble-ampel-complypack.py \
+              --pack "$AMPEL_PACK" --metadata --require-release-ready)
+            [[ "$IMAGE_NAME" == "$(jq -r .image_name <<< "$metadata")" ]] || {
+              echo "::error::Ampel image identity mismatch"; exit 1;
+            }
+            [[ "$COMPLYPACK_ID" == "$(jq -r .complypack_id <<< "$metadata")" ]] || {
+              echo "::error::Ampel complypack identity mismatch"; exit 1;
+            }
+            [[ "$EVALUATOR_ID" == "$(jq -r .evaluator_id <<< "$metadata")" ]] || {
+              echo "::error::Ampel evaluator identity mismatch"; exit 1;
+            }
+            CONTENT_PATH="$RUNNER_TEMP/ampel-content"
+            python3 scripts/assemble-ampel-complypack.py \
+              --pack "$AMPEL_PACK" --output "$CONTENT_PATH" --require-release-ready
+          elif [[ -z "$CONTENT_PATH" || ! -d "$CONTENT_PATH" ]]; then
+            echo "::error::Generic publication requires an existing content_path"
+            exit 1
+          fi
+          # Prevent newline injection into the runner output file.
+          [[ "$CONTENT_PATH" != *$'\n'* && "$CONTENT_PATH" != *$'\r'* ]]
+          echo "path=$CONTENT_PATH" >> "$GITHUB_OUTPUT"
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ inputs.go_version }}
+
+      - name: Validate selected Ampel content
+        if: inputs.ampel_pack != ''
+        run: |
+          make lint-policies
+          make install-ampel
+          PATH="$PWD/.venv/bin:$PATH" make test-ampel
 
       - name: Install complypack CLI
         env:
@@ -141,9 +180,16 @@ jobs:
           version: ${COMPLYPACK_VERSION}
           COMPLYPACK_EOF
 
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Pack and push complypack artifact
         env:
-          CONTENT_PATH: ${{ inputs.content_path }}
+          CONTENT_PATH: ${{ steps.content.outputs.path }}
           IMAGE_NAME: ${{ inputs.image_name }}
           TAG: ${{ inputs.tag }}
         # --skip-validation: complypack validates against registered evaluators
@@ -223,7 +269,7 @@ jobs:
         if: ${{ steps.attestation_policy.outputs.enabled == 'true' }}
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          path: ${{ inputs.content_path }}
+          path: ${{ steps.content.outputs.path }}
           format: spdx-json
           output-file: sbom.spdx.json
 

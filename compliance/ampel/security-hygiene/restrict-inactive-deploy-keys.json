@@ -1,0 +1,41 @@
+{
+  "id": "restrict-inactive-deploy-keys",
+  "when": {
+    "expression": "predicates.exists(p, p.predicate_type == 'https://github.com/complytime/org-infra/attestations/github/deploy-key-lifecycle/v1' || p.predicate_type == 'https://github.com/complytime/org-infra/attestations/gitlab/deploy-key-lifecycle/v1')"
+  },
+  "meta": {
+    "description": "Require enabled deploy keys to have authoritative use within 30 elapsed days, or confirmed never-used status within 30 days of registration.",
+    "controls": [
+      {"framework": "repository-security-hygiene", "class": "credential-lifecycle", "id": "deploy-key-inactivity"}
+    ]
+  },
+  "tenets": [
+    {
+      "id": "01",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.collection) && type(d.collection) == map && has(d.collection.quality) && d.collection.quality == 'complete' && has(d.collection.http_status) && d.collection.http_status == 200 && has(d.collection.pagination_complete) && d.collection.pagination_complete == true && has(d.evaluation_time) && type(d.evaluation_time) == string && d.evaluation_time.endsWith('Z') && has(d.values) && type(d.values) == list && d.values.all(k, type(k) == map && has(k.enabled) && type(k.enabled) == bool && (!k.enabled || (has(k.usage_state) && [duration('720h')].all(limit, (k.usage_state == 'known' && has(k.last_used_at) && type(k.last_used_at) == string && k.last_used_at.endsWith('Z') && timestamp(k.last_used_at) <= timestamp(d.evaluation_time) && timestamp(d.evaluation_time) - timestamp(k.last_used_at) <= limit) || (k.usage_state == 'never-used' && (!has(k.last_used_at) || k.last_used_at == null) && has(k.created_at) && type(k.created_at) == string && k.created_at.endsWith('Z') && has(k.created_at_source) && k.created_at_source == 'registration' && timestamp(k.created_at) <= timestamp(d.evaluation_time) && timestamp(d.evaluation_time) - timestamp(k.created_at) <= limit)))))))",
+      "predicates": {
+        "types": [
+          "https://github.com/complytime/org-infra/attestations/github/deploy-key-lifecycle/v1",
+          "https://github.com/complytime/org-infra/attestations/gitlab/deploy-key-lifecycle/v1"
+        ]
+      },
+      "assessment": {"message": "Every enabled deploy key has recent use or is within its confirmed never-used registration grace period."},
+      "error": {
+        "message": "Deploy-key usage evidence is unknown, inconsistent, or exceeds 30 days.",
+        "guidance": "Obtain authoritative usage facts; key registration alone does not prove use. Review dependencies and remove unnecessary repository/project key associations. Confirm never-used status explicitly rather than interpreting null last-use values as evidence."
+      }
+    },
+    {
+      "id": "02",
+      "code": "predicates.size() == 1 && predicates.all(p, [p.data].all(d, has(d.evaluation_time) && type(d.evaluation_time) == string && d.evaluation_time.endsWith('Z') && [timestamp(d.evaluation_time)].all(now, has(d.values) && type(d.values) == list && d.values.all(k, type(k) == map && ((!has(k.enabled) || k.enabled != true) || (['created_at', 'last_used_at'].all(field, !(field in k) || k[field] == null || (type(k[field]) == string && k[field].endsWith('Z') && timestamp(k[field]) <= now)) && (!has(k.created_at) || k.created_at == null || !has(k.last_used_at) || k.last_used_at == null || timestamp(k.created_at) <= timestamp(k.last_used_at))))))))",
+      "predicates": {
+        "types": [
+          "https://github.com/complytime/org-infra/attestations/github/deploy-key-lifecycle/v1",
+          "https://github.com/complytime/org-infra/attestations/gitlab/deploy-key-lifecycle/v1"
+        ]
+      },
+      "assessment": {"message": "The evaluation instant and supplied enabled-key timestamps are consistent."},
+      "error": {"message": "Evaluation time or supplied enabled-key lifecycle facts are invalid or inconsistent.", "guidance": "Supply an explicit UTC evaluation instant and authoritative registration/use facts. A key cannot be registered in the future or used before registration."}
+    }
+  ]
+}
