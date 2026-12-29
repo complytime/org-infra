@@ -203,7 +203,7 @@ This Makefile example demonstrates installation and version selection;
 ```makefile
 SHELL := /bin/bash
 # renovate: depName=unbound-force/gaze
-GAZE_VERSION ?= v2.9.0
+GAZE_VERSION ?= v2.11.1
 GAZE_BIN_DIR := $(CURDIR)/.tools/gaze/$(GAZE_VERSION)
 GAZE := $(GAZE_BIN_DIR)/gaze
 

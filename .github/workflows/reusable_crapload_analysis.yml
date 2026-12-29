@@ -20,7 +20,7 @@ on:
         description: "Stable Gaze v1 or v2 release tag to install"
         type: string
         # renovate: depName=unbound-force/gaze
-        default: "v2.9.0"
+        default: "v2.11.1"
       baseline-file:
         description: "Path to committed baseline thresholds file"
         type: string
